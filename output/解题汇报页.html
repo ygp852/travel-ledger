@@ -1,0 +1,708 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>旅行多人语音记账 · 解题方案汇报</title>
+  <style>
+    :root {
+      --bg: #F6F4EF;
+      --surface: #FFFFFF;
+      --surface-soft: #FAF8F4;
+      --ink: #141B24;
+      --ink-secondary: #475467;
+      --ink-muted: #667085;
+      --teal: #0F766E;
+      --teal-light: #E6F4F1;
+      --teal-border: #99D5CC;
+      --amber: #C25E1A;
+      --amber-light: #FFF3E8;
+      --amber-border: #F5C49E;
+      --rose: #B42318;
+      --rose-light: #FEF3F2;
+      --border: #E4DFD5;
+      --shadow: 0 10px 28px rgba(20, 27, 36, 0.06);
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      background: #1B222C;
+      font-family: "Noto Sans SC", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .stage {
+      width: 100vw;
+      height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 12px;
+    }
+
+    .slide {
+      width: 1920px;
+      height: 1080px;
+      background: var(--bg);
+      border-radius: 20px;
+      padding: 46px 56px 40px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      position: relative;
+      overflow: hidden;
+      box-shadow: 0 28px 80px rgba(0, 0, 0, 0.45);
+      transform-origin: center center;
+    }
+
+    /* Subtle top accent bar */
+    .slide::before {
+      content: "";
+      position: absolute;
+      top: 0; left: 0; right: 0;
+      height: 8px;
+      background: linear-gradient(90deg, #0F766E 0%, #14968B 55%, #D96B27 100%);
+    }
+
+    /* Header */
+    .header {
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+      padding-bottom: 20px;
+      border-bottom: 1.5px solid var(--border);
+    }
+
+    .header-left {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .tag-row {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      background: var(--teal);
+      color: #FFFFFF;
+      font-size: 16px;
+      font-weight: 700;
+      padding: 5px 14px;
+      border-radius: 999px;
+      letter-spacing: 0.5px;
+    }
+
+    .badge-sub {
+      display: inline-flex;
+      align-items: center;
+      background: var(--amber-light);
+      color: var(--amber);
+      border: 1px solid var(--amber-border);
+      font-size: 15px;
+      font-weight: 600;
+      padding: 4px 12px;
+      border-radius: 999px;
+    }
+
+    h1 {
+      font-size: 42px;
+      font-weight: 800;
+      color: var(--ink);
+      letter-spacing: -0.5px;
+      line-height: 1.15;
+    }
+
+    h1 span {
+      color: var(--teal);
+    }
+
+    .header-right {
+      text-align: right;
+      max-width: 560px;
+    }
+
+    .one-liner-label {
+      font-size: 14px;
+      font-weight: 700;
+      color: var(--teal);
+      text-transform: uppercase;
+      letter-spacing: 1px;
+      margin-bottom: 6px;
+    }
+
+    .one-liner {
+      font-size: 19px;
+      line-height: 1.45;
+      color: var(--ink-secondary);
+      font-weight: 500;
+    }
+
+    /* Main 3-section grid */
+    .main {
+      display: grid;
+      grid-template-columns: 470px 440px 1fr;
+      gap: 26px;
+      flex: 1;
+      margin: 24px 0 22px;
+      min-height: 0;
+    }
+
+    .panel {
+      background: var(--surface);
+      border: 1.5px solid var(--border);
+      border-radius: 20px;
+      padding: 26px 26px 24px;
+      display: flex;
+      flex-direction: column;
+      box-shadow: var(--shadow);
+    }
+
+    .panel.solution-panel {
+      background: linear-gradient(180deg, #FFFFFF 0%, #F4FAF9 100%);
+      border-color: var(--teal-border);
+    }
+
+    .panel-head {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 18px;
+    }
+
+    .sec-num {
+      width: 36px;
+      height: 36px;
+      border-radius: 10px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 19px;
+      font-weight: 800;
+      flex-shrink: 0;
+    }
+
+    .num-1 { background: var(--rose-light); color: var(--rose); border: 1px solid #FECDCA; }
+    .num-2 { background: var(--amber-light); color: var(--amber); border: 1px solid var(--amber-border); }
+    .num-3 { background: var(--teal); color: #FFFFFF; }
+
+    .panel-title {
+      font-size: 24px;
+      font-weight: 800;
+      color: var(--ink);
+    }
+
+    .panel-sub {
+      font-size: 15px;
+      color: var(--ink-muted);
+      margin-top: 2px;
+    }
+
+    /* Section 1 cards */
+    .pain-list {
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      flex: 1;
+    }
+
+    .pain-card {
+      background: var(--surface-soft);
+      border: 1px solid var(--border);
+      border-left: 4px solid var(--rose);
+      border-radius: 12px;
+      padding: 14px 16px;
+    }
+
+    .pain-card h3 {
+      font-size: 18px;
+      font-weight: 700;
+      color: var(--ink);
+      margin-bottom: 5px;
+    }
+
+    .pain-card p {
+      font-size: 15px;
+      line-height: 1.48;
+      color: var(--ink-secondary);
+    }
+
+    .hard-carry {
+      margin-top: auto;
+      padding: 13px 16px;
+      background: #FFF6F5;
+      border: 1px dashed #F4B4AE;
+      border-radius: 12px;
+      font-size: 15px;
+      color: #7A271A;
+      line-height: 1.45;
+    }
+
+    .hard-carry strong { color: var(--rose); }
+
+    /* Section 2 value cards */
+    .value-list {
+      display: flex;
+      flex-direction: column;
+      gap: 15px;
+      flex: 1;
+    }
+
+    .value-card {
+      background: var(--surface-soft);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 16px 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .value-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .value-card h3 {
+      font-size: 19px;
+      font-weight: 800;
+      color: var(--ink);
+    }
+
+    .metric-pill {
+      font-size: 13px;
+      font-weight: 700;
+      padding: 3px 10px;
+      border-radius: 999px;
+      background: var(--amber-light);
+      color: var(--amber);
+      border: 1px solid var(--amber-border);
+      white-space: nowrap;
+    }
+
+    .value-card p {
+      font-size: 15px;
+      line-height: 1.5;
+      color: var(--ink-secondary);
+    }
+
+    .blindspot-box {
+      margin-top: auto;
+      background: #FFFBF2;
+      border: 1px solid #F5D08A;
+      border-radius: 14px;
+      padding: 14px 16px;
+    }
+
+    .blindspot-title {
+      font-size: 15px;
+      font-weight: 800;
+      color: #9A4D09;
+      margin-bottom: 6px;
+    }
+
+    .blindspot-box p {
+      font-size: 14.5px;
+      line-height: 1.48;
+      color: #6B3D12;
+    }
+
+    /* Section 3 solution flow */
+    .flow-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 14px;
+      margin-bottom: 16px;
+    }
+
+    .step-card {
+      background: #FFFFFF;
+      border: 1.5px solid #D4ECE7;
+      border-radius: 14px;
+      padding: 15px 17px;
+      position: relative;
+    }
+
+    .step-badge {
+      display: inline-block;
+      font-size: 13px;
+      font-weight: 800;
+      color: var(--teal);
+      background: var(--teal-light);
+      padding: 2px 10px;
+      border-radius: 999px;
+      margin-bottom: 7px;
+    }
+
+    .step-card h3 {
+      font-size: 18px;
+      font-weight: 800;
+      color: var(--ink);
+      margin-bottom: 6px;
+    }
+
+    .step-card p {
+      font-size: 14.5px;
+      line-height: 1.48;
+      color: var(--ink-secondary);
+    }
+
+    /* Voice example showcase */
+    .example-box {
+      background: #13222E;
+      color: #F4F7FA;
+      border-radius: 14px;
+      padding: 16px 20px;
+      margin-bottom: 16px;
+      display: grid;
+      grid-template-columns: 1.05fr 36px 1.25fr;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .ex-label {
+      font-size: 12.5px;
+      font-weight: 700;
+      color: #7AD8CE;
+      letter-spacing: 0.6px;
+      margin-bottom: 5px;
+    }
+
+    .ex-quote {
+      font-size: 15.5px;
+      line-height: 1.45;
+      color: #FFFFFF;
+      font-weight: 600;
+    }
+
+    .ex-arrow {
+      font-size: 26px;
+      color: #5ED3C5;
+      text-align: center;
+      font-weight: 800;
+    }
+
+    .ex-card {
+      background: rgba(255, 255, 255, 0.08);
+      border: 1px solid rgba(122, 216, 206, 0.35);
+      border-radius: 10px;
+      padding: 10px 14px;
+      font-size: 14px;
+      line-height: 1.5;
+      color: #E6F4F1;
+    }
+
+    .ex-card strong { color: #FFD28A; }
+
+    /* AI vs Code split bar */
+    .division-bar {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 14px;
+      margin-top: auto;
+    }
+
+    .div-box {
+      border-radius: 14px;
+      padding: 14px 16px;
+    }
+
+    .div-ai {
+      background: var(--amber-light);
+      border: 1.5px solid var(--amber-border);
+    }
+
+    .div-code {
+      background: var(--teal-light);
+      border: 1.5px solid var(--teal-border);
+    }
+
+    .div-box h4 {
+      font-size: 16px;
+      font-weight: 800;
+      margin-bottom: 5px;
+    }
+
+    .div-ai h4 { color: var(--amber); }
+    .div-code h4 { color: var(--teal); }
+
+    .div-box p {
+      font-size: 14.5px;
+      line-height: 1.46;
+      color: var(--ink-secondary);
+    }
+
+    /* Footer bar: Minimal First Step + Verification */
+    .footer {
+      background: var(--surface);
+      border: 1.5px solid var(--border);
+      border-radius: 16px;
+      padding: 16px 24px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 24px;
+    }
+
+    .footer-left {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+    }
+
+    .footer-pill {
+      background: var(--ink);
+      color: #FFFFFF;
+      font-size: 15px;
+      font-weight: 800;
+      padding: 8px 16px;
+      border-radius: 10px;
+      white-space: nowrap;
+    }
+
+    .footer-text {
+      font-size: 16px;
+      color: var(--ink-secondary);
+      line-height: 1.45;
+    }
+
+    .footer-text strong { color: var(--ink); }
+
+    .footer-kpis {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      flex-shrink: 0;
+    }
+
+    .kpi {
+      background: var(--teal-light);
+      border: 1px solid var(--teal-border);
+      border-radius: 10px;
+      padding: 7px 14px;
+      text-align: center;
+    }
+
+    .kpi-val {
+      font-size: 18px;
+      font-weight: 800;
+      color: var(--teal);
+      line-height: 1.2;
+    }
+
+    .kpi-lbl {
+      font-size: 12.5px;
+      color: var(--ink-secondary);
+    }
+  </style>
+</head>
+<body>
+  <div class="stage">
+    <main class="slide" id="slide">
+      <!-- Top Header -->
+      <header class="header">
+        <div class="header-left">
+          <div class="tag-row">
+            <span class="badge">第 1 步 · 解题方案汇报</span>
+            <span class="badge-sub">全新独立项目 · 多人联机手机网页</span>
+          </div>
+          <h1>旅行多人语音记账：<span>把出游算账变成「随口一句话」</span></h1>
+        </div>
+        <div class="header-right">
+          <div class="one-liner-label">一句话定位</div>
+          <div class="one-liner">
+            无广告、免注册进房的多人旅行记账工具：随口语音拆账 + 3 秒确认防听错 + 自动多币种抵扣清账与消费复盘图
+          </div>
+        </div>
+      </header>
+
+      <!-- Main 3-Section Body -->
+      <section class="main">
+        <!-- 1. What problem -->
+        <article class="panel">
+          <div class="panel-head">
+            <div class="sec-num num-1">1</div>
+            <div>
+              <div class="panel-title">这次想解决什么问题？</div>
+              <div class="panel-sub">多人结伴 &amp; 出境游的 4 大记账硬伤</div>
+            </div>
+          </div>
+
+          <div class="pain-list">
+            <div class="pain-card">
+              <h3>手输表单太繁琐，小钱根本懒得记</h3>
+              <p>每笔都要点选金额、分类、付款人、分摊人，买瓶矿泉水这种小额花销直接放弃，导致整趟账记不全。</p>
+            </div>
+            <div class="pain-card">
+              <h3>现有 AA 小程序体验差、广告重</h3>
+              <p>开屏广告多、操作绕，不支持口语化快速拆账；换海外专业 App 又逼所有朋友装软件、注册账号。</p>
+            </div>
+            <div class="pain-card">
+              <h3>交叉垫付 + 不等额分摊极易算乱</h3>
+              <p>你付门票、他付打车、有人多点一杯酒、有人没去景点，旅途结束靠人脑或计算器极易漏算扯皮。</p>
+            </div>
+            <div class="pain-card">
+              <h3>出境多币种汇率来回切，账对不上</h3>
+              <p>日元、泰铢、美元和人民币混花，事后手动按汇率折算麻烦且容易起争议。</p>
+            </div>
+          </div>
+
+          <div class="hard-carry">
+            <strong>现在怎么硬扛：</strong>用体验差的现成小程序凑合记，或回酒店靠记忆/微信截图补录，小钱干脆算了。
+          </div>
+        </article>
+
+        <!-- 2. Why / Value -->
+        <article class="panel">
+          <div class="panel-head">
+            <div class="sec-num num-2">2</div>
+            <div>
+              <div class="panel-title">为什么要解决？价值在哪？</div>
+              <div class="panel-sub">三块核心诉求全部打通，告别半途而废</div>
+            </div>
+          </div>
+
+          <div class="value-list">
+            <div class="value-card">
+              <div class="value-top">
+                <h3>旅途零阻力，小钱不再漏</h3>
+                <span class="metric-pill">目标 ≤ 12 秒/笔</span>
+              </div>
+              <p>从传统手填 30–60 秒压缩到随口说一句、扫一眼点确认就入账，连矿泉水都能顺手记清。</p>
+            </div>
+
+            <div class="value-card">
+              <div class="value-top">
+                <h3>全员轻松联机，不累死一人</h3>
+                <span class="metric-pill">免装 App · 零注册</span>
+              </div>
+              <p>把链接甩进旅游群，朋友点开选「我是谁」就能各自往同一本账里说话记账，无广告打扰。</p>
+            </div>
+
+            <div class="value-card">
+              <div class="value-top">
+                <h3>1 分钟零争议清账与复盘</h3>
+                <span class="metric-pill">最少转账笔数</span>
+              </div>
+              <p>旅行结束一键把网状垫付抵扣干净，算出「谁给谁转几笔钱」以及交通/餐饮等消费结构图。</p>
+            </div>
+          </div>
+
+          <div class="blindspot-box">
+            <div class="blindspot-title">关键破局洞察：告别「垫付越多、报表越歪」</div>
+            <p>你垫付 2000 元酒店（4 人平摊），你的<strong>真实消费</strong>只有 500 元。分析图同时支持<strong>「我个人实际花销」</strong>与<strong>「全队共同花销」</strong>双视角，且严格区分纯个人自付、代付独享与中途还款。</p>
+          </div>
+        </article>
+
+        <!-- 3. Solution Approach -->
+        <article class="panel solution-panel">
+          <div class="panel-head">
+            <div class="sec-num num-3">3</div>
+            <div>
+              <div class="panel-title">我们的解题思路是什么？</div>
+              <div class="panel-sub">免注册网页协同 + 语音抽取确认卡 + 纯代码精准算账</div>
+            </div>
+          </div>
+
+          <div class="flow-grid">
+            <div class="step-card">
+              <span class="step-badge">环节 1 · 零门槛协同</span>
+              <h3>链接进房 + 认领身份</h3>
+              <p>创建旅行房间得专属链接，朋友点开选自己名字并本机记住；服务端统一托管国内大模型 Key，朋友零配置。</p>
+            </div>
+            <div class="step-card">
+              <span class="step-badge">环节 2 · 防卡壳输入</span>
+              <h3>网页录音 + 语音输入法双兜底</h3>
+              <p>针对微信/iOS 网页录音限制，同时支持按住录音、手机语音输入法文本框与极简手记，弱网可暂存草稿。</p>
+            </div>
+            <div class="step-card">
+              <span class="step-badge">环节 3 · 打破全自动假妥协</span>
+              <h3>带原文 3 秒确认卡</h3>
+              <p>注入成员外号表拆解口语，卡片展示转写原文并高亮疑点，人眼扫一眼确认落账，彻底防听错扯皮。</p>
+            </div>
+            <div class="step-card">
+              <span class="step-badge">环节 4 · 零误差算账</span>
+              <h3>多币种原币快照 + 最小现金流</h3>
+              <p>每笔锁原币种与后端缓存汇率（允许按实付微调）；纯代码整分运算抵扣净额，算出全队最少转账方案。</p>
+            </div>
+          </div>
+
+          <!-- Concrete voice example -->
+          <div class="example-box">
+            <div>
+              <div class="ex-label">随口说一句（支持外币 + 外号 + 不等额）</div>
+              <div class="ex-quote">“晚饭我刷了 8600 日元，老王多喝了一杯 1200 日元的酒，剩下的我们四个平分”</div>
+            </div>
+            <div class="ex-arrow">→</div>
+            <div class="ex-card">
+              <strong>3 秒确认卡：</strong>付款人「我」｜原币 <strong>8,600 JPY</strong>（锁汇率 0.048 ≈ ¥412.80）｜餐饮<br />
+              分摊：老王 <strong>¥146.40</strong>（含独享酒），其余 3 人各 <strong>¥88.80</strong> → <strong>[一眼确认入账]</strong>
+            </div>
+          </div>
+
+          <!-- AI vs Code boundary -->
+          <div class="division-bar">
+            <div class="div-box div-ai">
+              <h4>AI（国内大模型）只做一件事</h4>
+              <p>听懂中英外币口语 + 成员外号，把一句话拆成标准账单字段并标出听不清的地方；<strong>绝不让 AI 直接算数</strong>。</p>
+            </div>
+            <div class="div-box div-code">
+              <h4>纯代码 100% 接管所有算钱环节</h4>
+              <p>汇率换算、整分尾差、互相抵扣最少转账次数、双视角消费图表与还款记录隔离，全部由确定性代码零误差完成。</p>
+            </div>
+          </div>
+        </article>
+      </section>
+
+      <!-- Bottom Strip: Minimal First Step & Validation -->
+      <footer class="footer">
+        <div class="footer-left">
+          <div class="footer-pill">最小第一步怎么落</div>
+          <div class="footer-text">
+            先砍掉拍照小票和重账号，专注跑通 <strong>1 趟 2–6 人多币种旅行全闭环</strong>（建房发链接 → 语音确认卡 → 双视角消费图 → 最少转账结算单）；开发前先用 <strong>15 句真实旅行口语</strong> 验证准确率与响应耗时。
+          </div>
+        </div>
+        <div class="footer-kpis">
+          <div class="kpi">
+            <div class="kpi-val">≤ 12 秒</div>
+            <div class="kpi-lbl">单笔语音入账</div>
+          </div>
+          <div class="kpi">
+            <div class="kpi-val">≥ 80%</div>
+            <div class="kpi-lbl">一次抽准免大改</div>
+          </div>
+          <div class="kpi">
+            <div class="kpi-val">1 分钟内</div>
+            <div class="kpi-lbl">零误差出清账单</div>
+          </div>
+        </div>
+      </footer>
+    </main>
+  </div>
+
+  <script>
+    function fitSlide() {
+      const slide = document.getElementById('slide');
+      const pad = 24;
+      const scale = Math.min((window.innerWidth - pad) / 1920, (window.innerHeight - pad) / 1080, 1);
+      slide.style.transform = `scale(${scale})`;
+    }
+    window.addEventListener('resize', fitSlide);
+    fitSlide();
+  </script>
+</body>
+</html>

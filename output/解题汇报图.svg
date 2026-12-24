@@ -1,0 +1,217 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1920 1080" width="1920" height="1080" font-family="'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif">
+  <defs>
+    <linearGradient id="topBar" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#0F766E"/>
+      <stop offset="58%" stop-color="#14968B"/>
+      <stop offset="100%" stop-color="#D96B27"/>
+    </linearGradient>
+    <linearGradient id="solPanelBg" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="100%" stop-color="#F2FAF8"/>
+    </linearGradient>
+    <filter id="cardShadow" x="-4%" y="-4%" width="108%" height="110%">
+      <feDropShadow dx="0" dy="8" stdDeviation="12" flood-color="#141B24" flood-opacity="0.06"/>
+    </filter>
+  </defs>
+
+  <!-- Background -->
+  <rect width="1920" height="1080" fill="#F6F4EF"/>
+  <rect width="1920" height="10" fill="url(#topBar)"/>
+
+  <!-- Header -->
+  <rect x="56" y="42" width="192" height="34" rx="17" fill="#0F766E"/>
+  <text x="152" y="65" text-anchor="middle" fill="#FFFFFF" font-size="16" font-weight="700">第 1 步 · 解题方案汇报</text>
+
+  <rect x="262" y="42" width="246" height="34" rx="17" fill="#FFF3E8" stroke="#F5C49E" stroke-width="1.2"/>
+  <text x="385" y="65" text-anchor="middle" fill="#C25E1A" font-size="15" font-weight="600">全新独立项目 · 多人联机手机网页</text>
+
+  <text x="56" y="130" fill="#141B24" font-size="42" font-weight="800">旅行多人语音记账：<tspan fill="#0F766E">把出游算账变成「随口一句话」</tspan></text>
+
+  <!-- Right header one-liner -->
+  <text x="1864" y="66" text-anchor="end" fill="#0F766E" font-size="15" font-weight="700">一句话定位</text>
+  <text x="1864" y="98" text-anchor="end" fill="#475467" font-size="18" font-weight="500">无广告、免注册进房的多人旅行记账工具：随口语音拆账 + 3 秒确认防听错</text>
+  <text x="1864" y="126" text-anchor="end" fill="#475467" font-size="18" font-weight="500">+ 多币种汇率快照与纯代码最少转账抵扣清账 + 双视角消费复盘图</text>
+
+  <line x1="56" y1="154" x2="1864" y2="154" stroke="#E4DFD5" stroke-width="1.5"/>
+
+  <!-- ================= PANEL 1: PROBLEM ================= -->
+  <rect x="56" y="178" width="466" height="758" rx="20" fill="#FFFFFF" stroke="#E4DFD5" stroke-width="1.5" filter="url(#cardShadow)"/>
+
+  <rect x="82" y="204" width="38" height="38" rx="10" fill="#FEF3F2" stroke="#FECDCA" stroke-width="1.2"/>
+  <text x="101" y="230" text-anchor="middle" fill="#B42318" font-size="20" font-weight="800">1</text>
+  <text x="134" y="226" fill="#141B24" font-size="24" font-weight="800">这次想解决什么问题？</text>
+  <text x="134" y="250" fill="#667085" font-size="15">多人结伴 &amp; 出境游的 4 大记账硬伤</text>
+
+  <!-- Pain 1 -->
+  <rect x="82" y="274" width="414" height="122" rx="12" fill="#FAF8F4" stroke="#E4DFD5" stroke-width="1"/>
+  <rect x="82" y="274" width="5" height="122" rx="2.5" fill="#B42318"/>
+  <text x="104" y="306" fill="#141B24" font-size="18" font-weight="700">手输表单太繁琐，小钱根本懒得记</text>
+  <text x="104" y="336" fill="#475467" font-size="15">每笔都要逐项点选金额、分类、付款人与分摊人，</text>
+  <text x="104" y="360" fill="#475467" font-size="15">买瓶矿泉水这种小额消费直接放弃，导致整趟账</text>
+  <text x="104" y="382" fill="#475467" font-size="15">记不全。</text>
+
+  <!-- Pain 2 -->
+  <rect x="82" y="410" width="414" height="122" rx="12" fill="#FAF8F4" stroke="#E4DFD5" stroke-width="1"/>
+  <rect x="82" y="410" width="5" height="122" rx="2.5" fill="#B42318"/>
+  <text x="104" y="442" fill="#141B24" font-size="18" font-weight="700">现有 AA 小程序体验差、广告重</text>
+  <text x="104" y="472" fill="#475467" font-size="15">开屏广告泛滥、操作繁琐，缺少语音快速拆账；</text>
+  <text x="104" y="496" fill="#475467" font-size="15">换海外专业 App 又要逼同行所有朋友装软件、</text>
+  <text x="104" y="518" fill="#475467" font-size="15">注册账号，门槛太高。</text>
+
+  <!-- Pain 3 -->
+  <rect x="82" y="546" width="414" height="122" rx="12" fill="#FAF8F4" stroke="#E4DFD5" stroke-width="1"/>
+  <rect x="82" y="546" width="5" height="122" rx="2.5" fill="#B42318"/>
+  <text x="104" y="578" fill="#141B24" font-size="18" font-weight="700">交叉垫付 + 不等额分摊极易算乱</text>
+  <text x="104" y="608" fill="#475467" font-size="15">你付门票、他付打车、有人多喝一杯酒、有人没</text>
+  <text x="104" y="632" fill="#475467" font-size="15">去景点，旅途结束靠人脑或计算器对账极易漏算</text>
+  <text x="104" y="654" fill="#475467" font-size="15">或引发扯皮。</text>
+
+  <!-- Pain 4 -->
+  <rect x="82" y="682" width="414" height="118" rx="12" fill="#FAF8F4" stroke="#E4DFD5" stroke-width="1"/>
+  <rect x="82" y="682" width="5" height="118" rx="2.5" fill="#B42318"/>
+  <text x="104" y="714" fill="#141B24" font-size="18" font-weight="700">出境多币种汇率来回切，账对不上</text>
+  <text x="104" y="744" fill="#475467" font-size="15">日元、泰铢、美元和人民币混花，事后手动按汇</text>
+  <text x="104" y="768" fill="#475467" font-size="15">率折算麻烦，还容易因实际刷卡汇率起争议。</text>
+
+  <!-- Current workaround -->
+  <rect x="82" y="818" width="414" height="92" rx="12" fill="#FFF6F5" stroke="#F4B4AE" stroke-width="1.2" stroke-dasharray="6,4"/>
+  <text x="102" y="848" fill="#B42318" font-size="15.5" font-weight="800">现在怎么硬扛：</text>
+  <text x="102" y="874" fill="#7A271A" font-size="15">用体验差的现成小程序凑合记，或回酒店靠记忆</text>
+  <text x="102" y="896" fill="#7A271A" font-size="15">与微信截图补录，零碎小钱干脆算了。</text>
+
+  <!-- ================= PANEL 2: VALUE ================= -->
+  <rect x="546" y="178" width="436" height="758" rx="20" fill="#FFFFFF" stroke="#E4DFD5" stroke-width="1.5" filter="url(#cardShadow)"/>
+
+  <rect x="572" y="204" width="38" height="38" rx="10" fill="#FFF3E8" stroke="#F5C49E" stroke-width="1.2"/>
+  <text x="591" y="230" text-anchor="middle" fill="#C25E1A" font-size="20" font-weight="800">2</text>
+  <text x="624" y="226" fill="#141B24" font-size="24" font-weight="800">为什么要解决？价值在哪？</text>
+  <text x="624" y="250" fill="#667085" font-size="15">三大核心诉求一次打通，告别半途而废</text>
+
+  <!-- Value 1 -->
+  <rect x="572" y="274" width="384" height="142" rx="14" fill="#FAF8F4" stroke="#E4DFD5" stroke-width="1"/>
+  <text x="592" y="308" fill="#141B24" font-size="19" font-weight="800">旅途零阻力，小钱不再漏</text>
+  <rect x="822" y="286" width="118" height="28" rx="14" fill="#FFF3E8" stroke="#F5C49E"/>
+  <text x="881" y="305" text-anchor="middle" fill="#C25E1A" font-size="13" font-weight="700">目标 ≤ 12 秒/笔</text>
+  <text x="592" y="342" fill="#475467" font-size="15">把传统手填 30–60 秒压缩到随口说一句、</text>
+  <text x="592" y="366" fill="#475467" font-size="15">扫一眼点确认就落账，连买瓶矿泉水都能</text>
+  <text x="592" y="390" fill="#475467" font-size="15">顺手记清，整趟花销真实完整。</text>
+
+  <!-- Value 2 -->
+  <rect x="572" y="432" width="384" height="142" rx="14" fill="#FAF8F4" stroke="#E4DFD5" stroke-width="1"/>
+  <text x="592" y="466" fill="#141B24" font-size="19" font-weight="800">全员轻松联机，不累死一人</text>
+  <rect x="822" y="444" width="118" height="28" rx="14" fill="#FFF3E8" stroke="#F5C49E"/>
+  <text x="881" y="463" text-anchor="middle" fill="#C25E1A" font-size="13" font-weight="700">免装 App 零注册</text>
+  <text x="592" y="500" fill="#475467" font-size="15">把链接甩进旅游群，朋友点开选「我是谁」</text>
+  <text x="592" y="524" fill="#475467" font-size="15">就能各自往同一本账里语音记账，无广告</text>
+  <text x="592" y="548" fill="#475467" font-size="15">打扰，不再退化回发起人独自记全队。</text>
+
+  <!-- Value 3 -->
+  <rect x="572" y="590" width="384" height="142" rx="14" fill="#FAF8F4" stroke="#E4DFD5" stroke-width="1"/>
+  <text x="592" y="624" fill="#141B24" font-size="19" font-weight="800">1 分钟零争议清账与复盘</text>
+  <rect x="832" y="602" width="108" height="28" rx="14" fill="#FFF3E8" stroke="#F5C49E"/>
+  <text x="886" y="621" text-anchor="middle" fill="#C25E1A" font-size="13" font-weight="700">最少转账笔数</text>
+  <text x="592" y="658" fill="#475467" font-size="15">旅行结束自动把网状互相垫付抵扣干净，</text>
+  <text x="592" y="682" fill="#475467" font-size="15">算出「谁给谁转几笔钱」的结算清单，并</text>
+  <text x="592" y="706" fill="#475467" font-size="15">自动产出交通、餐饮等分类消费图。</text>
+
+  <!-- Blindspot callout -->
+  <rect x="572" y="750" width="384" height="160" rx="14" fill="#FFFBF2" stroke="#F5D08A" stroke-width="1.3"/>
+  <text x="592" y="782" fill="#9A4D09" font-size="16" font-weight="800">关键破局洞察：告别「垫付多、报表歪」</text>
+  <text x="592" y="812" fill="#6B3D12" font-size="14.5">你垫付 2000 元酒店（4 人平摊），你的真实</text>
+  <text x="592" y="836" fill="#6B3D12" font-size="14.5">消费只有 500 元。消费图支持切换「我个人</text>
+  <text x="592" y="860" fill="#6B3D12" font-size="14.5">实际花销」与「全队共同花销」，且把自付</text>
+  <text x="592" y="884" fill="#6B3D12" font-size="14.5">独享、代付独享与中途还款严格隔离。</text>
+
+  <!-- ================= PANEL 3: SOLUTION ================= -->
+  <rect x="1006" y="178" width="858" height="758" rx="20" fill="url(#solPanelBg)" stroke="#99D5CC" stroke-width="1.8" filter="url(#cardShadow)"/>
+
+  <rect x="1032" y="204" width="38" height="38" rx="10" fill="#0F766E"/>
+  <text x="1051" y="230" text-anchor="middle" fill="#FFFFFF" font-size="20" font-weight="800">3</text>
+  <text x="1084" y="226" fill="#141B24" font-size="24" font-weight="800">我们的解题思路是什么？</text>
+  <text x="1084" y="250" fill="#667085" font-size="15">免注册网页协同 + 带原文 3 秒确认卡 + 纯代码精准算账</text>
+
+  <!-- Step 1 -->
+  <rect x="1032" y="274" width="394" height="156" rx="14" fill="#FFFFFF" stroke="#CCE8E2" stroke-width="1.5"/>
+  <rect x="1050" y="290" width="132" height="26" rx="13" fill="#E6F4F1"/>
+  <text x="1116" y="308" text-anchor="middle" fill="#0F766E" font-size="13" font-weight="800">环节 1 · 零门槛协同</text>
+  <text x="1050" y="342" fill="#141B24" font-size="19" font-weight="800">链接进房 + 认领身份</text>
+  <text x="1050" y="370" fill="#475467" font-size="14.5">建旅行房间生成链接，朋友点开选自己名字</text>
+  <text x="1050" y="392" fill="#475467" font-size="14.5">并本机记住；服务端统一托管国内大模型</text>
+  <text x="1050" y="414" fill="#475467" font-size="14.5">API Key，朋友完全零配置。</text>
+
+  <!-- Step 2 -->
+  <rect x="1444" y="274" width="394" height="156" rx="14" fill="#FFFFFF" stroke="#CCE8E2" stroke-width="1.5"/>
+  <rect x="1462" y="290" width="132" height="26" rx="13" fill="#E6F4F1"/>
+  <text x="1528" y="308" text-anchor="middle" fill="#0F766E" font-size="13" font-weight="800">环节 2 · 防卡壳输入</text>
+  <text x="1462" y="342" fill="#141B24" font-size="19" font-weight="800">网页录音 + 语音输入法双兜底</text>
+  <text x="1462" y="370" fill="#475467" font-size="14.5">针对微信/iOS 网页录音限制，并行提供按住</text>
+  <text x="1462" y="392" fill="#475467" font-size="14.5">录音、手机语音输入法文本框与极简手记，</text>
+  <text x="1462" y="414" fill="#475467" font-size="14.5">弱网支持本地暂存草稿不丢账。</text>
+
+  <!-- Step 3 -->
+  <rect x="1032" y="446" width="394" height="156" rx="14" fill="#FFFFFF" stroke="#CCE8E2" stroke-width="1.5"/>
+  <rect x="1050" y="462" width="166" height="26" rx="13" fill="#E6F4F1"/>
+  <text x="1133" y="480" text-anchor="middle" fill="#0F766E" font-size="13" font-weight="800">环节 3 · 打破全自动假妥协</text>
+  <text x="1050" y="514" fill="#141B24" font-size="19" font-weight="800">带原文 3 秒确认卡</text>
+  <text x="1050" y="542" fill="#475467" font-size="14.5">注入本行程成员名单与外号拆解口语，卡片</text>
+  <text x="1050" y="564" fill="#475467" font-size="14.5">展示转写原文并高亮不确定项，扫一眼确认</text>
+  <text x="1050" y="586" fill="#475467" font-size="14.5">即落账，彻底杜绝听错扯皮。</text>
+
+  <!-- Step 4 -->
+  <rect x="1444" y="446" width="394" height="156" rx="14" fill="#FFFFFF" stroke="#CCE8E2" stroke-width="1.5"/>
+  <rect x="1462" y="462" width="132" height="26" rx="13" fill="#E6F4F1"/>
+  <text x="1528" y="480" text-anchor="middle" fill="#0F766E" font-size="13" font-weight="800">环节 4 · 零误差算账</text>
+  <text x="1462" y="514" fill="#141B24" font-size="19" font-weight="800">多币种原币快照 + 最小现金流</text>
+  <text x="1462" y="542" fill="#475467" font-size="14.5">每笔锁原币种与后端缓存汇率（允许按实付</text>
+  <text x="1462" y="564" fill="#475467" font-size="14.5">单笔微调）；纯代码整分抵扣，自动算出全</text>
+  <text x="1462" y="586" fill="#475467" font-size="14.5">队转账笔数最少的清账方案。</text>
+
+  <!-- Dark Example Showcase -->
+  <rect x="1032" y="620" width="806" height="132" rx="14" fill="#13222E"/>
+  <text x="1056" y="648" fill="#7AD8CE" font-size="13.5" font-weight="700">随口说一句（支持外币 + 外号 + 不等额）</text>
+  <text x="1056" y="678" fill="#FFFFFF" font-size="16" font-weight="600">“晚饭我刷了 8600 日元，老王多喝了</text>
+  <text x="1056" y="704" fill="#FFFFFF" font-size="16" font-weight="600">一杯 1200 日元的酒，剩下的我们四个</text>
+  <text x="1056" y="730" fill="#FFFFFF" font-size="16" font-weight="600">平分”</text>
+
+  <text x="1394" y="698" text-anchor="middle" fill="#5ED3C5" font-size="30" font-weight="800">→</text>
+
+  <rect x="1424" y="636" width="394" height="100" rx="10" fill="#1E3445" stroke="#4BB5AA" stroke-width="1"/>
+  <text x="1442" y="663" fill="#FFD28A" font-size="14.5" font-weight="700">3 秒确认卡（附转写原文）：</text>
+  <text x="1442" y="688" fill="#E6F4F1" font-size="14">付款「我」｜原币 8,600 JPY（锁 0.048 ≈ ¥412.80）</text>
+  <text x="1442" y="714" fill="#E6F4F1" font-size="14">分摊：老王 ¥146.40（含酒），其余 3 人各 ¥88.80</text>
+
+  <!-- AI vs Code division -->
+  <rect x="1032" y="770" width="394" height="140" rx="14" fill="#FFF3E8" stroke="#F5C49E" stroke-width="1.5"/>
+  <text x="1052" y="802" fill="#C25E1A" font-size="17" font-weight="800">AI（国内大模型）只做一件事</text>
+  <text x="1052" y="832" fill="#475467" font-size="14.5">听懂中英外币口语和成员外号，把一句话拆成</text>
+  <text x="1052" y="856" fill="#475467" font-size="14.5">标准账单字段并标黄听不清的地方；</text>
+  <text x="1052" y="882" fill="#C25E1A" font-size="15" font-weight="700">绝不让 AI 直接算数。</text>
+
+  <rect x="1444" y="770" width="394" height="140" rx="14" fill="#E6F4F1" stroke="#99D5CC" stroke-width="1.5"/>
+  <text x="1464" y="802" fill="#0F766E" font-size="17" font-weight="800">纯代码 100% 接管所有算钱环节</text>
+  <text x="1464" y="832" fill="#475467" font-size="14.5">汇率换算、整分尾差、互相抵扣最少转账笔数、</text>
+  <text x="1464" y="856" fill="#475467" font-size="14.5">双视角消费图表与还款隔离，</text>
+  <text x="1464" y="882" fill="#0F766E" font-size="15" font-weight="700">全部由确定性代码零误差完成。</text>
+
+  <!-- ================= FOOTER: MINIMAL FIRST STEP ================= -->
+  <rect x="56" y="958" width="1808" height="86" rx="16" fill="#FFFFFF" stroke="#E4DFD5" stroke-width="1.5"/>
+
+  <rect x="78" y="979" width="174" height="44" rx="10" fill="#141B24"/>
+  <text x="165" y="1007" text-anchor="middle" fill="#FFFFFF" font-size="16" font-weight="800">最小第一步怎么落</text>
+
+  <text x="272" y="996" fill="#475467" font-size="16">先砍掉拍照小票和重账号，专注跑通 <tspan fill="#141B24" font-weight="800">1 趟 2–6 人多币种旅行全闭环</tspan>（建房发链接 → 语音确认卡 → 双视角图表 → 最少转账清账单）；</text>
+  <text x="272" y="1024" fill="#475467" font-size="16">开发前先用 <tspan fill="#141B24" font-weight="800">15 句真实旅行口语</tspan> 实测识别准确率与响应速度，达标即上线真机演练。</text>
+
+  <!-- KPI badges -->
+  <rect x="1410" y="972" width="136" height="58" rx="10" fill="#E6F4F1" stroke="#99D5CC"/>
+  <text x="1478" y="998" text-anchor="middle" fill="#0F766E" font-size="19" font-weight="800">≤ 12 秒</text>
+  <text x="1478" y="1020" text-anchor="middle" fill="#475467" font-size="13">单笔语音入账</text>
+
+  <rect x="1558" y="972" width="136" height="58" rx="10" fill="#E6F4F1" stroke="#99D5CC"/>
+  <text x="1626" y="998" text-anchor="middle" fill="#0F766E" font-size="19" font-weight="800">≥ 80%</text>
+  <text x="1626" y="1020" text-anchor="middle" fill="#475467" font-size="13">一次抽准免大改</text>
+
+  <rect x="1706" y="972" width="136" height="58" rx="10" fill="#E6F4F1" stroke="#99D5CC"/>
+  <text x="1774" y="998" text-anchor="middle" fill="#0F766E" font-size="19" font-weight="800">1 分钟内</text>
+  <text x="1774" y="1020" text-anchor="middle" fill="#475467" font-size="13">零误差出清账单</text>
+</svg>
