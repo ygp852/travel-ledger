@@ -1,0 +1,146 @@
+/* Travel Ledger · Single Source of Truth Design Tokens
+ * Default Theme A: boarding (旅行登机牌利落风)
+ * Alternate Theme B: journal (清透薄荷旅行手账风)
+ */
+
+:root,
+[data-theme="boarding"] {
+  /* Fonts: domestic zero-block system stack */
+  --font-sans: -apple-system, BlinkMacSystemFont, "PingFang SC", "Noto Sans SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+  --font-mono: ui-monospace, "SFMono-Regular", "JetBrains Mono", Menlo, Consolas, monospace;
+
+  /* Surfaces & Depth (Light mode: pure white interactive cards float over cool ticket-paper canvas) */
+  --bg-canvas: #F3F5F8;
+  --bg-surface: #FFFFFF;
+  --bg-subtle: #EAEFF5;
+  --bg-inset: #F7F9FC;
+  --bg-ticket-dark: #0F233C;
+
+  /* Text Hierarchy (WCAG >= 4.5:1 on surface & canvas) */
+  --ink-primary: #101828;
+  --ink-secondary: #475467;
+  --ink-muted: #667085;
+  --ink-on-dark: #F8FAFC;
+
+  /* Dual-Track Brand Accent (Airline Ink Navy) */
+  --accent: #0B4F8A;
+  --accent-solid: #0F2D52;
+  --accent-solid-hover: #173E6E;
+  --accent-on: #FFFFFF;
+  --accent-soft: #E8F1FA;
+  --accent-border: #B9D4EE;
+
+  /* Semantic Status (WCAG >= 4.5:1) */
+  --positive: #087443;
+  --positive-soft: #ECFDF3;
+  --negative: #B42318;
+  --negative-soft: #FEF3F2;
+  --warn: #9A4D09;
+  --warn-soft: #FFF6E5;
+  --warn-border: #F5C26B;
+
+  /* Category Dots (6px solid dots, zero badge clutter) */
+  --cat-food: #D96B27;
+  --cat-transport: #0B4F8A;
+  --cat-hotel: #2E6F40;
+  --cat-play: #7A4B94;
+  --cat-shop: #B54708;
+  --cat-daily: #0E7490;
+  --cat-other: #667085;
+
+  /* Structure Borders & Concentric Radii (outer = inner + pad) */
+  --border-subtle: rgba(16, 24, 40, 0.08);
+  --border-strong: rgba(16, 24, 40, 0.16);
+  --media-ring: rgba(0, 0, 0, 0.08);
+
+  --radius-sheet: 24px;
+  --radius-card: 18px;
+  --radius-inner: 10px;
+  --radius-pill: 999px;
+
+  /* Layered Elevation Shadows */
+  --shadow-card: 0 1px 2px rgba(16, 24, 40, 0.04), 0 6px 18px rgba(16, 24, 40, 0.05);
+  --shadow-float: 0 4px 12px rgba(15, 45, 82, 0.10), 0 16px 36px rgba(15, 45, 82, 0.14);
+  --shadow-sheet: 0 -8px 32px rgba(16, 24, 40, 0.14);
+
+  /* Signature Motif */
+  --ticket-dash: #CBD5E1;
+  --ticket-notch: #F3F5F8;
+
+  /* Motion */
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --dur-fast: 140ms;
+  --dur-med: 220ms;
+}
+
+[data-theme="journal"] {
+  /* Alternate Theme B: 清透薄荷旅行手账风 */
+  --bg-canvas: #F1F5F2;
+  --bg-surface: #FFFFFF;
+  --bg-subtle: #E5EFE9;
+  --bg-inset: #F6FAF7;
+  --bg-ticket-dark: #133A34;
+
+  --ink-primary: #14221E;
+  --ink-secondary: #465B54;
+  --ink-muted: #667C74;
+  --ink-on-dark: #F4FAF7;
+
+  /* Dual-Track Brand Accent (Forest Pine Teal) */
+  --accent: #0F766E;
+  --accent-solid: #115E59;
+  --accent-solid-hover: #0D4B47;
+  --accent-on: #FFFFFF;
+  --accent-soft: #E6F4F1;
+  --accent-border: #9ED6CC;
+
+  --positive: #0F766E;
+  --positive-soft: #E8F7F2;
+  --negative: #B42318;
+  --negative-soft: #FEF3F2;
+  --warn: #A14E08;
+  --warn-soft: #FFF5E4;
+  --warn-border: #F3BE68;
+
+  --border-subtle: rgba(20, 34, 30, 0.08);
+  --border-strong: rgba(20, 34, 30, 0.16);
+
+  --radius-sheet: 26px;
+  --radius-card: 20px;
+  --radius-inner: 12px;
+
+  --shadow-card: 0 1px 2px rgba(20, 34, 30, 0.04), 0 8px 20px rgba(20, 34, 30, 0.05);
+  --shadow-float: 0 6px 16px rgba(17, 94, 89, 0.12), 0 18px 38px rgba(17, 94, 89, 0.14);
+
+  --ticket-dash: #BFD9D2;
+  --ticket-notch: #F1F5F2;
+}
+
+/* Global Craft Guardrails */
+html {
+  font-family: var(--font-sans);
+  color: var(--ink-primary);
+  background: var(--bg-canvas);
+  -webkit-font-smoothing: antialiased;
+  accent-color: var(--accent-solid);
+  caret-color: var(--accent);
+}
+
+.tnum {
+  font-variant-numeric: tabular-nums;
+}
+
+.pressable {
+  transition: transform var(--dur-fast) var(--ease-out), background-color var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out);
+}
+
+.pressable:active {
+  transform: scale(0.97);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
