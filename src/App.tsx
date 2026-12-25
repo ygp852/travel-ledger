@@ -28,5 +28,10 @@ export function App() {
   if (token) {
     return <RoomPage key={token} token={token} onGoHome={() => navigate('/')} />;
   }
-  return <HomeCreatePage onRoomCreated={(roomToken) => navigate(`/r/${roomToken}`)} />;
+  return (
+    <HomeCreatePage
+      onRoomCreated={(roomToken) => navigate(`/r/${roomToken}`)}
+      onOpenRoom={(roomToken) => navigate(`/r/${roomToken}`)}
+    />
+  );
 }

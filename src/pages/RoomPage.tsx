@@ -13,6 +13,7 @@ import {
 import {
   Check,
   ChevronDown,
+  ChevronLeft,
   CreditCard,
   FileText,
   Lock,
@@ -41,6 +42,7 @@ import {
   removeOfflineDraft,
   saveActorMemberId,
   saveOfflineDraft,
+  upsertRecentRoom,
   type OfflineDraftItem,
 } from '../lib/drafts';
 import {
@@ -167,6 +169,19 @@ export function RoomPage({ token, onGoHome }: RoomPageProps) {
     document.addEventListener('visibilitychange', onVisible);
     return () => document.removeEventListener('visibilitychange', onVisible);
   }, [phase, loadLedger]);
+
+  // Remember visited/updated trips locally so user can switch trips from Home in 1 tap
+  useEffect(() => {
+    if (!snapshot) return;
+    upsertRecentRoom({
+      id: snapshot.room.id,
+      name: snapshot.room.name,
+      baseCurrency: snapshot.room.baseCurrency,
+      defaultCurrency: snapshot.room.defaultCurrency,
+      memberCount: snapshot.room.members.length,
+      hasPin: snapshot.room.hasPin,
+    });
+  }, [snapshot]);
 
   const handleVerifyPin = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -509,6 +524,14 @@ export function RoomPage({ token, onGoHome }: RoomPageProps) {
   if (phase === 'pin') {
     return (
       <div className="mx-auto flex min-h-dvh w-full max-w-[430px] flex-col justify-center px-6">
+        <button
+          type="button"
+          onClick={onGoHome}
+          className="pressable mb-4 inline-flex items-center gap-1 self-start rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-1.5 text-[12.5px] font-bold text-[var(--ink-secondary)] shadow-2xs"
+        >
+          <ChevronLeft className="h-4 w-4" />
+          返回全部账本
+        </button>
         <div className="rounded-[var(--radius-card)] bg-[var(--bg-surface)] p-6 shadow-[var(--shadow-card)]">
           <div className="mb-4 inline-flex h-11 w-11 items-center justify-center rounded-[14px] bg-[var(--accent-solid)] text-[var(--accent-on)]">
             <Lock className="h-5 w-5" strokeWidth={2} />
@@ -552,7 +575,17 @@ export function RoomPage({ token, onGoHome }: RoomPageProps) {
 
   if (phase === 'claim' && snapshot) {
     return (
-      <div className="mx-auto flex min-h-dvh w-full max-w-[430px] flex-col px-5 pb-10 pt-10">
+      <div className="mx-auto flex min-h-dvh w-full max-w-[430px] flex-col px-5 pb-10 pt-8">
+        <div className="mb-4 flex items-center justify-between">
+          <button
+            type="button"
+            onClick={onGoHome}
+            className="pressable inline-flex items-center gap-1 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-1.5 text-[12.5px] font-bold text-[var(--ink-secondary)] shadow-2xs"
+          >
+            <ChevronLeft className="h-4 w-4" />
+            返回全部账本
+          </button>
+        </div>
         <div className="mb-3 flex items-center gap-3">
           <img
             src={laoyangAvatar}
@@ -614,22 +647,31 @@ export function RoomPage({ token, onGoHome }: RoomPageProps) {
         </div>
       )}
 
-      {/* Top Header (<= 2 icon actions) */}
-      <header className="sticky top-0 z-20 flex items-center justify-between gap-2 bg-[var(--bg-canvas)]/95 px-5 pb-3 pt-4 backdrop-blur-xs">
-        <div className="flex min-w-0 items-center gap-2.5">
+      {/* Top Header (<= 2 icon actions on right + back-to-home on left) */}
+      <header className="sticky top-0 z-20 flex items-center justify-between gap-2 bg-[var(--bg-canvas)]/95 px-4 pb-3 pt-4 backdrop-blur-xs">
+        <div className="flex min-w-0 items-center gap-2">
+          <button
+            type="button"
+            onClick={onGoHome}
+            aria-label="返回首页切换账本"
+            className="pressable inline-flex h-10 w-9 shrink-0 items-center justify-center rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--ink-primary)] shadow-2xs"
+          >
+            <ChevronLeft className="h-5 w-5" strokeWidth={2.2} />
+          </button>
           <img
             src={laoyangAvatar}
             alt="老杨旅行记账"
-            className="h-10 w-10 shrink-0 rounded-[12px] border border-[var(--border-subtle)] bg-[#F5F3EE] object-cover shadow-2xs"
+            onClick={onGoHome}
+            className="h-9 w-9 shrink-0 cursor-pointer rounded-[11px] border border-[var(--border-subtle)] bg-[#F5F3EE] object-cover shadow-2xs"
           />
           <div className="min-w-0">
-            <h1 className="truncate text-[19px] font-extrabold leading-tight tracking-tight text-[var(--ink-primary)]">
+            <h1 className="truncate text-[18px] font-extrabold leading-tight tracking-tight text-[var(--ink-primary)]">
               {snapshot.room.name}
             </h1>
             <button
               type="button"
               onClick={() => setIdentityPickerOpen(true)}
-              className="pressable mt-0.5 inline-flex items-center gap-1 text-[12.5px] font-bold text-[var(--accent)]"
+              className="pressable mt-0.5 inline-flex items-center gap-1 text-[12px] font-bold text-[var(--accent)]"
             >
               <span>当前身份：{actorMember.name}（我）</span>
               <ChevronDown className="h-3.5 w-3.5" strokeWidth={2.2} />

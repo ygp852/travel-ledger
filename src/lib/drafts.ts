@@ -60,3 +60,63 @@ export function saveActorMemberId(roomId: string, memberId: string): void {
     // Ignore storage errors
   }
 }
+
+export interface RecentRoomItem {
+  id: string;
+  name: string;
+  baseCurrency: string;
+  defaultCurrency: string;
+  memberCount: number;
+  hasPin: boolean;
+  lastVisitedAt: string;
+}
+
+const RECENT_ROOMS_KEY = 'tl_recent_rooms_v1';
+const MAX_RECENT_ROOMS = 30;
+
+export function loadRecentRooms(): RecentRoomItem[] {
+  try {
+    const raw = localStorage.getItem(RECENT_ROOMS_KEY);
+    if (!raw) return [];
+    const arr = JSON.parse(raw) as unknown;
+    if (!Array.isArray(arr)) return [];
+    return arr.filter(
+      (item): item is RecentRoomItem =>
+        Boolean(item) &&
+        typeof item === 'object' &&
+        typeof (item as RecentRoomItem).id === 'string' &&
+        typeof (item as RecentRoomItem).name === 'string',
+    );
+  } catch {
+    return [];
+  }
+}
+
+export function upsertRecentRoom(
+  item: Omit<RecentRoomItem, 'lastVisitedAt'>,
+): RecentRoomItem[] {
+  const entry: RecentRoomItem = {
+    ...item,
+    lastVisitedAt: new Date().toISOString(),
+  };
+  const next = [entry, ...loadRecentRooms().filter((r) => r.id !== item.id)].slice(
+    0,
+    MAX_RECENT_ROOMS,
+  );
+  try {
+    localStorage.setItem(RECENT_ROOMS_KEY, JSON.stringify(next));
+  } catch {
+    // Ignore storage errors
+  }
+  return next;
+}
+
+export function removeRecentRoom(roomId: string): RecentRoomItem[] {
+  const next = loadRecentRooms().filter((r) => r.id !== roomId);
+  try {
+    localStorage.setItem(RECENT_ROOMS_KEY, JSON.stringify(next));
+  } catch {
+    // Ignore storage errors
+  }
+  return next;
+}
