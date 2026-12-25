@@ -17,7 +17,6 @@ import {
   CreditCard,
   FileText,
   Lock,
-  Mic,
   PieChart as PieChartIcon,
   RefreshCw,
   Send,
@@ -1134,16 +1133,8 @@ export function RoomPage({ token, onGoHome }: RoomPageProps) {
             setAutoParseCancelTick((n) => n + 1);
             void handleParseText(voiceInputRef.current?.value ?? voiceText);
           }}
-          className="pointer-events-auto flex items-end gap-2 rounded-[22px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] py-1.5 pl-3 pr-1.5 shadow-[var(--shadow-float)]"
+          className="pointer-events-auto flex items-end gap-2 rounded-[22px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] py-1.5 pl-3.5 pr-1.5 shadow-[var(--shadow-float)]"
         >
-          <button
-            type="button"
-            onClick={() => voiceInputRef.current?.focus()}
-            aria-label="聚焦语音记账输入框"
-            className="mb-1.5 inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[var(--accent)]"
-          >
-            <Mic className="h-[18px] w-[18px]" strokeWidth={2} />
-          </button>
           <VoiceTextarea
             inputRef={voiceInputRef}
             rows={1}
@@ -1163,7 +1154,7 @@ export function RoomPage({ token, onGoHome }: RoomPageProps) {
             autoSubmitPattern={/[0-9一二两三四五六七八九十百千万]/}
             cancelSignal={autoParseCancelTick}
             maxLength={500}
-            placeholder="说一句记账：买水 260 日元…"
+            placeholder="打字或键盘语音：买水 260 日元…"
             ariaLabel="语音或一句话记账输入框"
             className="min-w-0 flex-1 resize-none bg-transparent py-1.5 text-[14px] font-medium leading-snug text-[var(--ink-primary)] placeholder:text-[var(--ink-muted)] outline-none disabled:opacity-60"
           />
