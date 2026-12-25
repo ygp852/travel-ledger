@@ -9,18 +9,16 @@ import {
   Plus,
   Sparkles,
   Trash2,
-  X,
 } from 'lucide-react';
+import type { RoomSummaryDTO } from '@shared/schema';
 import laoyangAvatar from '../assets/avatar-laoyang.jpg';
 import { AiConfigModal } from '../components/AiConfigModal';
 import { VoiceTextarea } from '../components/VoiceTextarea';
 import { ApiError, api } from '../lib/api';
 import {
   loadRecentRooms,
-  removeRecentRoom,
   saveActorMemberId,
   upsertRecentRoom,
-  type RecentRoomItem,
 } from '../lib/drafts';
 
 interface HomeCreatePageProps {
@@ -42,7 +40,17 @@ export function HomeCreatePage({ onRoomCreated, onOpenRoom }: HomeCreatePageProp
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [aiModalOpen, setAiModalOpen] = useState(false);
   const [aiConfigured, setAiConfigured] = useState(false);
-  const [recentRooms, setRecentRooms] = useState<RecentRoomItem[]>(() => loadRecentRooms());
+  const [roomsList, setRoomsList] = useState<RoomSummaryDTO[]>(() =>
+    loadRecentRooms().map((r) => ({
+      id: r.id,
+      name: r.name,
+      baseCurrency: r.baseCurrency,
+      defaultCurrency: r.defaultCurrency,
+      memberCount: r.memberCount,
+      hasPin: r.hasPin,
+      createdAt: r.lastVisitedAt,
+    })),
+  );
   const [aiPromptText, setAiPromptText] = useState('');
   const [aiParsing, setAiParsing] = useState(false);
   const [autoFillCancelTick, setAutoFillCancelTick] = useState(0);
@@ -57,6 +65,10 @@ export function HomeCreatePage({ onRoomCreated, onOpenRoom }: HomeCreatePageProp
     void api
       .getAiConfig()
       .then((res) => setAiConfigured(res.config.configured))
+      .catch(() => {});
+    void api
+      .listRooms()
+      .then((res) => setRoomsList(res.rooms))
       .catch(() => {});
   }, []);
 
@@ -178,16 +190,14 @@ export function HomeCreatePage({ onRoomCreated, onOpenRoom }: HomeCreatePageProp
       if (room.members[0]) {
         saveActorMemberId(room.id, room.members[0].id);
       }
-      setRecentRooms(
-        upsertRecentRoom({
-          id: room.id,
-          name: room.name,
-          baseCurrency: room.baseCurrency,
-          defaultCurrency: room.defaultCurrency,
-          memberCount: room.members.length,
-          hasPin: room.hasPin,
-        }),
-      );
+      upsertRecentRoom({
+        id: room.id,
+        name: room.name,
+        baseCurrency: room.baseCurrency,
+        defaultCurrency: room.defaultCurrency,
+        memberCount: room.members.length,
+        hasPin: room.hasPin,
+      });
       onRoomCreated(room.id);
     } catch (err) {
       setErrorMsg(err instanceof ApiError ? err.message : '创建房间失败，请稍后重试');
@@ -242,55 +252,44 @@ export function HomeCreatePage({ onRoomCreated, onOpenRoom }: HomeCreatePageProp
         </div>
       </div>
 
-      {/* Recent Trips Switcher */}
-      {recentRooms.length > 0 && (
+      {/* Server-Backed Trips Ledger List */}
+      {roomsList.length > 0 && (
         <section
           aria-label="我的旅行账本"
           className="mb-4 rounded-[var(--radius-card)] bg-[var(--bg-surface)] p-4 shadow-[var(--shadow-card)]"
         >
           <div className="mb-2.5 flex items-center justify-between">
             <h2 className="text-[13.5px] font-extrabold text-[var(--ink-primary)]">
-              我的旅行账本（{recentRooms.length}）
+              我的旅行账本（{roomsList.length}）
             </h2>
             <span className="text-[11.5px] font-semibold text-[var(--ink-muted)]">
-              点一下直接切回
+              云端同步 · 点一下进入
             </span>
           </div>
           <div className="space-y-2">
-            {recentRooms.map((r) => (
-              <div
+            {roomsList.map((r) => (
+              <button
                 key={r.id}
-                className="flex items-center gap-1.5 rounded-[12px] border border-[var(--border-subtle)] bg-[var(--bg-inset)] p-1"
+                type="button"
+                onClick={() => onOpenRoom(r.id)}
+                className="pressable flex w-full items-center justify-between gap-2 rounded-[12px] border border-[var(--border-subtle)] bg-[var(--bg-inset)] px-3.5 py-2.5 text-left"
               >
-                <button
-                  type="button"
-                  onClick={() => onOpenRoom(r.id)}
-                  className="pressable flex min-w-0 flex-1 items-center justify-between gap-2 rounded-[10px] px-2.5 py-2 text-left"
-                >
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-1.5">
-                      <span className="truncate text-[14.5px] font-extrabold text-[var(--ink-primary)]">
-                        {r.name}
-                      </span>
-                      {r.hasPin && (
-                        <Lock className="h-3 w-3 shrink-0 text-[var(--ink-muted)]" />
-                      )}
-                    </div>
-                    <div className="mt-0.5 text-[11.5px] font-semibold text-[var(--ink-muted)]">
-                      {r.memberCount} 人 · 默认 {r.defaultCurrency}
-                    </div>
+                <div className="min-w-0">
+                  <div className="flex items-center gap-1.5">
+                    <span className="truncate text-[14.5px] font-extrabold text-[var(--ink-primary)]">
+                      {r.name}
+                    </span>
+                    {r.hasPin && (
+                      <Lock className="h-3.5 w-3.5 shrink-0 text-[var(--ink-muted)]" />
+                    )}
                   </div>
-                  <ChevronRight className="h-4 w-4 shrink-0 text-[var(--accent)]" />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setRecentRooms(removeRecentRoom(r.id))}
-                  aria-label={`从本机列表移除 ${r.name}`}
-                  className="pressable rounded-[8px] p-2 text-[var(--ink-muted)] hover:text-[var(--negative)]"
-                >
-                  <X className="h-3.5 w-3.5" />
-                </button>
-              </div>
+                  <div className="mt-0.5 text-[11.5px] font-semibold text-[var(--ink-muted)]">
+                    {r.memberCount} 人 · 默认 {r.defaultCurrency}
+                    {r.createdAt ? ` · ${r.createdAt.slice(5, 10)}` : ''}
+                  </div>
+                </div>
+                <ChevronRight className="h-4 w-4 shrink-0 text-[var(--accent)]" />
+              </button>
             ))}
           </div>
         </section>

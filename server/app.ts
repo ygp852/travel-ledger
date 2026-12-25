@@ -25,6 +25,7 @@ import {
   type LedgerSnapshotDTO,
   type MemberDTO,
   type RoomMetaDTO,
+  type RoomSummaryDTO,
   type SettlementDTO,
   type SplitMode,
 } from '../shared/schema.js';
@@ -436,7 +437,38 @@ export function createApp(options: CreateAppOptions = {}): AppInstance {
     return c.json(fxState);
   });
 
-  // ==================== ROOM CREATION & AUTH ====================
+  // ==================== ROOM LIST, CREATION & AUTH ====================
+  app.get('/api/rooms', (c) => {
+    const rows = sqlite
+      .prepare(
+        `SELECT r.id, r.name, r.base_currency, r.default_currency, r.pin_hash, r.created_at,
+                (SELECT COUNT(*) FROM members m WHERE m.room_id = r.id) AS member_count
+         FROM rooms r
+         ORDER BY r.created_at DESC
+         LIMIT 50`,
+      )
+      .all() as Array<{
+      id: string;
+      name: string;
+      base_currency: string;
+      default_currency: string;
+      pin_hash: string | null;
+      created_at: string;
+      member_count: number;
+    }>;
+
+    const rooms: RoomSummaryDTO[] = rows.map((r) => ({
+      id: r.id,
+      name: r.name,
+      baseCurrency: r.base_currency,
+      defaultCurrency: r.default_currency,
+      memberCount: r.member_count,
+      hasPin: Boolean(r.pin_hash),
+      createdAt: r.created_at,
+    }));
+    return c.json({ rooms });
+  });
+
   app.post('/api/rooms', async (c) => {
     let body: unknown;
     try {

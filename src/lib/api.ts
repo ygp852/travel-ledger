@@ -4,6 +4,7 @@ import type {
   ParsedDraftDTO,
   ParsedRoomSetupDTO,
   RoomMetaDTO,
+  RoomSummaryDTO,
   SettlementDTO,
 } from '@shared/schema';
 import { apiUrl } from './base';
@@ -96,6 +97,10 @@ async function requestJson<T>(
 }
 
 export const api = {
+  listRooms() {
+    return requestJson<{ rooms: RoomSummaryDTO[] }>('/api/rooms');
+  },
+
   createRoom(payload: {
     name: string;
     baseCurrency: string;

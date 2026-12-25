@@ -208,6 +208,16 @@ export interface RoomMetaDTO {
   llmConfigured: boolean;
 }
 
+export interface RoomSummaryDTO {
+  id: string;
+  name: string;
+  baseCurrency: string;
+  defaultCurrency: string;
+  memberCount: number;
+  hasPin: boolean;
+  createdAt: string;
+}
+
 export interface MemberBalanceDTO {
   memberId: string;
   memberName: string;
