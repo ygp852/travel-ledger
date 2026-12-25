@@ -40,6 +40,7 @@ export function HomeCreatePage({ onRoomCreated, onOpenRoom }: HomeCreatePageProp
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [aiModalOpen, setAiModalOpen] = useState(false);
   const [aiConfigured, setAiConfigured] = useState(false);
+  const [aiConfigLoaded, setAiConfigLoaded] = useState(false);
   const [roomsList, setRoomsList] = useState<RoomSummaryDTO[]>(() =>
     loadRecentRooms().map((r) => ({
       id: r.id,
@@ -65,7 +66,8 @@ export function HomeCreatePage({ onRoomCreated, onOpenRoom }: HomeCreatePageProp
     void api
       .getAiConfig()
       .then((res) => setAiConfigured(res.config.configured))
-      .catch(() => {});
+      .catch(() => {})
+      .finally(() => setAiConfigLoaded(true));
     void api
       .listRooms()
       .then((res) => setRoomsList(res.rooms))
@@ -230,18 +232,16 @@ export function HomeCreatePage({ onRoomCreated, onOpenRoom }: HomeCreatePageProp
           </p>
         </div>
         <div className="flex shrink-0 flex-col items-end gap-1.5">
-          <button
-            type="button"
-            onClick={() => setAiModalOpen(true)}
-            className={`pressable inline-flex items-center gap-1 rounded-full border px-3 py-1.5 text-[12px] font-bold ${
-              aiConfigured
-                ? 'border-[var(--positive)]/30 bg-[var(--positive-soft)] text-[var(--positive)]'
-                : 'border-[var(--warn-border)] bg-[var(--warn-soft)] text-[var(--warn)]'
-            }`}
-          >
-            <KeyRound className="h-3.5 w-3.5" />
-            {aiConfigured ? 'AI 已就绪' : '配置 AI'}
-          </button>
+          {aiConfigLoaded && !aiConfigured && (
+            <button
+              type="button"
+              onClick={() => setAiModalOpen(true)}
+              className="pressable inline-flex items-center gap-1 rounded-full border border-[var(--warn-border)] bg-[var(--warn-soft)] px-3 py-1.5 text-[12px] font-bold text-[var(--warn)]"
+            >
+              <KeyRound className="h-3.5 w-3.5" />
+              配置 AI
+            </button>
+          )}
           <button
             type="button"
             onClick={fillExample}
