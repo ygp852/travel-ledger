@@ -21,9 +21,10 @@ export interface VoiceTextareaProps {
 }
 
 /**
- * Uncontrolled-while-composing auto-growing textarea engineered for Chinese IME & Android streaming voice keyboards.
- * Because React never writes `value` back during active composition, native Android/iOS voice keyboards
- * stream interim words live into the box without losing text or resetting the cursor.
+ * Uncontrolled-while-typing auto-growing textarea engineered for Chinese Pinyin IME & Android streaming voice keyboards.
+ * - Never overwrites `el.value` during user typing or active IME composition.
+ * - Avoids synchronous height reflow during active composition so OEM Android IMEs never drop composing buffers.
+ * - Still syncs `onValueChange` even if an Android IME omits `compositionend`, so submit buttons stay enabled.
  */
 export function VoiceTextarea({
   value,
@@ -60,7 +61,7 @@ export function VoiceTextarea({
 
   const resize = useCallback(() => {
     const el = elRef.current;
-    if (!el) return;
+    if (!el || isComposingRef.current) return;
     el.style.height = 'auto';
     el.style.height = `${Math.min(el.scrollHeight, maxHeightPx)}px`;
   }, [elRef, maxHeightPx]);
@@ -117,7 +118,6 @@ export function VoiceTextarea({
     }
   }, [clearTimer, elRef, resize, value]);
 
-  // Cancel countdown if disabled/unmounted/external cancel signal triggered
   useEffect(() => {
     if (disabled || !autoSubmitEnabled) {
       clearTimer();
@@ -142,7 +142,6 @@ export function VoiceTextarea({
       disabled={disabled}
       placeholder={placeholder}
       aria-label={ariaLabel}
-      enterKeyHint="send"
       onCompositionStart={() => {
         isComposingRef.current = true;
         clearTimer();
@@ -155,16 +154,18 @@ export function VoiceTextarea({
         resize();
         scheduleAutoSubmit(next);
       }}
-      onInput={(e) => {
+      onChange={(e) => {
         const next = e.currentTarget.value;
-        resize();
-        if (isComposingRef.current) {
-          // Do not interrupt Android/iOS voice keyboard streaming composition!
+        const nativeComposing =
+          'isComposing' in e.nativeEvent && Boolean((e.nativeEvent as InputEvent).isComposing);
+        lastExternalValueRef.current = next;
+        onValueChange(next);
+        if (isComposingRef.current || nativeComposing) {
+          // Never force layout reflow or trigger auto-submit while IME is composing
           clearTimer();
           return;
         }
-        lastExternalValueRef.current = next;
-        onValueChange(next);
+        resize();
         scheduleAutoSubmit(next);
       }}
       onKeyDown={(e) => {
