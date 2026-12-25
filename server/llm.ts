@@ -1,3 +1,4 @@
+import type Database from 'better-sqlite3';
 import OpenAI from 'openai';
 import { z } from 'zod';
 import {
@@ -146,20 +147,202 @@ ${memberLines}
 }`;
 }
 
-export function createDeepSeekCaller(config: ServerConfig): RawLlmCaller {
+export interface StoredAiConfig {
+  provider: 'deepseek' | 'qwen' | 'custom';
+  apiKey: string;
+  baseUrl: string;
+  model: string;
+}
+
+export interface PublicAiConfig {
+  configured: boolean;
+  provider: 'deepseek' | 'qwen' | 'custom';
+  baseUrl: string;
+  model: string;
+  maskedKey: string | null;
+  source: 'ui' | 'env' | 'none';
+}
+
+export const AI_PROVIDER_PRESETS: Record<
+  'deepseek' | 'qwen',
+  { baseUrl: string; model: string }
+> = {
+  deepseek: { baseUrl: 'https://api.deepseek.com', model: 'deepseek-chat' },
+  qwen: {
+    baseUrl: 'https://dashscope.aliyuncs.com/compatible-mode/v1',
+    model: 'qwen-plus',
+  },
+};
+
+export function maskApiKey(key: string): string | null {
+  const k = key.trim();
+  if (!k) return null;
+  if (k.length <= 8) return `${k.slice(0, 2)}****`;
+  return `${k.slice(0, 4)}****${k.slice(-4)}`;
+}
+
+export function readStoredAiConfig(sqlite: Database.Database): StoredAiConfig | null {
+  const row = sqlite
+    .prepare('SELECT value FROM system_settings WHERE key = ?')
+    .get('ai_config') as { value: string } | undefined;
+  if (!row) return null;
+  try {
+    const parsed = JSON.parse(row.value) as Partial<StoredAiConfig>;
+    if (typeof parsed.apiKey === 'string' && parsed.apiKey.trim()) {
+      const provider =
+        parsed.provider === 'qwen' || parsed.provider === 'custom' ? parsed.provider : 'deepseek';
+      return {
+        provider,
+        apiKey: parsed.apiKey.trim(),
+        baseUrl: (parsed.baseUrl ?? AI_PROVIDER_PRESETS.deepseek.baseUrl).trim(),
+        model: (parsed.model ?? AI_PROVIDER_PRESETS.deepseek.model).trim(),
+      };
+    }
+  } catch {
+    return null;
+  }
+  return null;
+}
+
+export function saveStoredAiConfig(sqlite: Database.Database, cfg: StoredAiConfig): void {
+  sqlite
+    .prepare(
+      `INSERT INTO system_settings (key, value, updated_at)
+       VALUES (?, ?, ?)
+       ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`,
+    )
+    .run('ai_config', JSON.stringify(cfg), new Date().toISOString());
+}
+
+export function clearStoredAiConfig(sqlite: Database.Database): void {
+  sqlite.prepare('DELETE FROM system_settings WHERE key = ?').run('ai_config');
+}
+
+export function resolveEffectiveAiConfig(
+  sqlite: Database.Database,
+  envConfig: ServerConfig,
+): {
+  apiKey: string;
+  baseUrl: string;
+  model: string;
+  provider: 'deepseek' | 'qwen' | 'custom';
+  source: 'ui' | 'env' | 'none';
+} {
+  const stored = readStoredAiConfig(sqlite);
+  if (stored && stored.apiKey) {
+    return {
+      apiKey: stored.apiKey,
+      baseUrl: stored.baseUrl,
+      model: stored.model,
+      provider: stored.provider,
+      source: 'ui',
+    };
+  }
+  if (envConfig.llmApiKey) {
+    return {
+      apiKey: envConfig.llmApiKey,
+      baseUrl: envConfig.llmBaseUrl,
+      model: envConfig.llmModel,
+      provider: envConfig.llmBaseUrl.includes('dashscope')
+        ? 'qwen'
+        : envConfig.llmBaseUrl.includes('deepseek')
+          ? 'deepseek'
+          : 'custom',
+      source: 'env',
+    };
+  }
+  return {
+    apiKey: '',
+    baseUrl: envConfig.llmBaseUrl,
+    model: envConfig.llmModel,
+    provider: 'deepseek',
+    source: 'none',
+  };
+}
+
+export function getPublicAiConfig(
+  sqlite: Database.Database,
+  envConfig: ServerConfig,
+): PublicAiConfig {
+  const eff = resolveEffectiveAiConfig(sqlite, envConfig);
+  return {
+    configured: Boolean(eff.apiKey),
+    provider: eff.provider,
+    baseUrl: eff.baseUrl,
+    model: eff.model,
+    maskedKey: maskApiKey(eff.apiKey),
+    source: eff.source,
+  };
+}
+
+export async function probeLlmConnection(cfg: {
+  apiKey: string;
+  baseUrl: string;
+  model: string;
+  timeoutMs?: number;
+}): Promise<{ ok: true } | { ok: false; error: string }> {
+  if (!cfg.apiKey.trim()) {
+    return { ok: false, error: '请填写 API Key' };
+  }
+  try {
+    const client = new OpenAI({
+      apiKey: cfg.apiKey.trim(),
+      baseURL: cfg.baseUrl.trim(),
+      timeout: cfg.timeoutMs ?? 12_000,
+      maxRetries: 0,
+    });
+    await client.chat.completions.create({
+      model: cfg.model.trim(),
+      max_tokens: 5,
+      temperature: 0,
+      messages: [{ role: 'user', content: '回复 OK' }],
+    });
+    return { ok: true };
+  } catch (err) {
+    const status =
+      typeof err === 'object' && err !== null && 'status' in err
+        ? Number((err as { status?: unknown }).status)
+        : 0;
+    if (status === 401 || status === 403) {
+      return { ok: false, error: 'API Key 无效或无权限，请检查是否复制完整' };
+    }
+    if (status === 402) {
+      return { ok: false, error: '账号余额不足，请先在模型平台充值' };
+    }
+    if (status === 404) {
+      return { ok: false, error: '接口地址或模型名称不存在，请核对配置' };
+    }
+    if (status === 429) {
+      return { ok: false, error: '请求频率受限或额度已满，请稍后再试' };
+    }
+    return { ok: false, error: '连接模型接口失败或超时，请核对网络与配置' };
+  }
+}
+
+export function createDeepSeekCaller(
+  config: ServerConfig,
+  sqlite?: Database.Database,
+): RawLlmCaller {
   return async (ctx: ParseContext): Promise<RawLlmOutput> => {
-    if (!config.llmApiKey) {
-      throw new LlmUnavailableError('服务端尚未配置大模型 API Key，请改用极简手动记账');
+    const eff = sqlite
+      ? resolveEffectiveAiConfig(sqlite, config)
+      : {
+          apiKey: config.llmApiKey,
+          baseUrl: config.llmBaseUrl,
+          model: config.llmModel,
+        };
+    if (!eff.apiKey) {
+      throw new LlmUnavailableError('尚未配置大模型 API Key，点右侧「配置 AI」填入或转手动记账');
     }
     const client = new OpenAI({
-      apiKey: config.llmApiKey,
-      baseURL: config.llmBaseUrl,
+      apiKey: eff.apiKey,
+      baseURL: eff.baseUrl,
       timeout: config.llmTimeoutMs,
       maxRetries: 0,
     });
 
     const response = await client.chat.completions.create({
-      model: config.llmModel,
+      model: eff.model,
       temperature: 0,
       response_format: { type: 'json_object' },
       messages: [

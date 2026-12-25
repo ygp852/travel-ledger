@@ -26,6 +26,7 @@ import {
   Trash2,
   WifiOff,
 } from 'lucide-react';
+import { AiConfigModal } from '../components/AiConfigModal';
 import { AnalyticsTab } from '../components/AnalyticsTab';
 import { ConfirmSheet } from '../components/ConfirmSheet';
 import { ManualSheet } from '../components/ManualSheet';
@@ -97,6 +98,7 @@ export function RoomPage({ token, onGoHome }: RoomPageProps) {
   // Settings drawer state
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [settingsError, setSettingsError] = useState<string | null>(null);
+  const [aiModalOpen, setAiModalOpen] = useState(false);
 
   // Offline drafts
   const [offlineDrafts, setOfflineDrafts] = useState<OfflineDraftItem[]>(() =>
@@ -926,22 +928,35 @@ export function RoomPage({ token, onGoHome }: RoomPageProps) {
       <div className="pointer-events-none fixed bottom-0 left-1/2 z-30 flex w-full max-w-[430px] -translate-x-1/2 flex-col gap-2.5 bg-gradient-to-t from-[var(--bg-canvas)] via-[var(--bg-canvas)]/95 to-transparent px-3.5 pb-3 pt-4">
         {parseFallbackBanner && (
           <div className="pointer-events-auto flex items-center justify-between gap-2 rounded-[14px] border border-[var(--warn-border)] bg-[var(--warn-soft)] px-3 py-2 text-[12.5px] shadow-sm">
-            <span className="font-semibold text-[var(--warn)]">{parseFallbackBanner}</span>
-            <button
-              type="button"
-              onClick={() => {
-                setParseFallbackBanner(null);
-                setSheetError(null);
-                setManualModal({
-                  mode: 'create',
-                  initialText: voiceText,
-                  clientRequestId: generateClientRequestId('exp'),
-                });
-              }}
-              className="pressable shrink-0 rounded-lg bg-[var(--accent-solid)] px-2.5 py-1 text-[12px] font-bold text-white"
-            >
-              一键转手动记账
-            </button>
+            <span className="min-w-0 flex-1 font-semibold text-[var(--warn)]">
+              {parseFallbackBanner}
+            </span>
+            <div className="flex shrink-0 items-center gap-1.5">
+              {!snapshot.room.llmConfigured && (
+                <button
+                  type="button"
+                  onClick={() => setAiModalOpen(true)}
+                  className="pressable rounded-lg border border-[var(--accent-border)] bg-[var(--bg-surface)] px-2 py-1 text-[12px] font-bold text-[var(--accent)]"
+                >
+                  配置 AI
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => {
+                  setParseFallbackBanner(null);
+                  setSheetError(null);
+                  setManualModal({
+                    mode: 'create',
+                    initialText: voiceText,
+                    clientRequestId: generateClientRequestId('exp'),
+                  });
+                }}
+                className="pressable rounded-lg bg-[var(--accent-solid)] px-2.5 py-1 text-[12px] font-bold text-white"
+              >
+                一键转手动记账
+              </button>
+            </div>
           </div>
         )}
 
@@ -1125,6 +1140,21 @@ export function RoomPage({ token, onGoHome }: RoomPageProps) {
           onClose={() => setSettingsOpen(false)}
           onSave={(payload) => void handleSaveSettings(payload)}
           onCopyLink={() => void handleCopyShareLink()}
+          onOpenAiConfig={() => {
+            setSettingsOpen(false);
+            setAiModalOpen(true);
+          }}
+        />
+      )}
+
+      {/* AI Key Config Modal */}
+      {aiModalOpen && (
+        <AiConfigModal
+          onClose={() => setAiModalOpen(false)}
+          onStatusChange={() => {
+            setParseFallbackBanner(null);
+            void loadLedger(true);
+          }}
         />
       )}
     </div>

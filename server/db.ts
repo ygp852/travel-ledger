@@ -95,6 +95,12 @@ CREATE TABLE IF NOT EXISTS fx_rate_cache (
   provider TEXT NOT NULL,
   PRIMARY KEY (base_currency, target_currency)
 );
+
+CREATE TABLE IF NOT EXISTS system_settings (
+  key TEXT PRIMARY KEY,
+  value TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
 `;
 
 export function createDatabase(dbPath: string): DbContext {

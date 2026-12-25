@@ -613,4 +613,48 @@ describe('RISK-01..RISK-07 API & Security Integration Suite', () => {
     });
     expect(afterDel.snapshot.balances.reduce((s, b) => s + b.netMinor, 0)).toBe(0);
   });
+
+  it('AI-CONFIG: stores API key in system_settings, never leaks plaintext on GET, and supports clear', async () => {
+    const inst = spawnTestApp({ llmApiKey: '' });
+
+    const before = await inst.app.request('/api/ai-config');
+    expect(before.status).toBe(200);
+    const beforeData = (await before.json()) as {
+      config: { configured: boolean; maskedKey: string | null; source: string };
+    };
+    expect(beforeData.config.configured).toBe(false);
+    expect(beforeData.config.maskedKey).toBeNull();
+
+    const secretKey = 'sk-test-secret-1234567890abcd';
+    const saveRes = await inst.app.request('/api/ai-config/test-save', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        provider: 'deepseek',
+        apiKey: secretKey,
+        skipProbe: true,
+      }),
+    });
+    expect(saveRes.status).toBe(200);
+    const saveText = await saveRes.text();
+    expect(saveText).not.toContain(secretKey);
+    const saveJson = JSON.parse(saveText) as {
+      ok: boolean;
+      config: { configured: boolean; maskedKey: string; source: string; model: string };
+    };
+    expect(saveJson.ok).toBe(true);
+    expect(saveJson.config.configured).toBe(true);
+    expect(saveJson.config.maskedKey).toBe('sk-t****abcd');
+    expect(saveJson.config.source).toBe('ui');
+    expect(saveJson.config.model).toBe('deepseek-chat');
+
+    const getRes = await inst.app.request('/api/ai-config');
+    const getText = await getRes.text();
+    expect(getText).not.toContain(secretKey);
+
+    const delRes = await inst.app.request('/api/ai-config', { method: 'DELETE' });
+    expect(delRes.status).toBe(200);
+    const delData = (await delRes.json()) as { config: { configured: boolean } };
+    expect(delData.config.configured).toBe(false);
+  });
 });

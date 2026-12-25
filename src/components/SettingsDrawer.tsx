@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { BUILTIN_CURRENCIES } from '@shared/currencies';
 import type { RoomMetaDTO } from '@shared/schema';
-import { Copy, Plus, Trash2, X } from 'lucide-react';
+import { Copy, KeyRound, Plus, Trash2, X } from 'lucide-react';
 
 interface SettingsDrawerProps {
   room: RoomMetaDTO;
@@ -10,6 +10,7 @@ interface SettingsDrawerProps {
   onClose: () => void;
   onSave: (payload: Record<string, unknown>) => void;
   onCopyLink: () => void;
+  onOpenAiConfig: () => void;
 }
 
 export function SettingsDrawer({
@@ -19,6 +20,7 @@ export function SettingsDrawer({
   onClose,
   onSave,
   onCopyLink,
+  onOpenAiConfig,
 }: SettingsDrawerProps) {
   const [name, setName] = useState(room.name);
   const [defaultCurrency, setDefaultCurrency] = useState(room.defaultCurrency);
@@ -124,14 +126,28 @@ export function SettingsDrawer({
         )}
 
         <div className="space-y-4">
-          <button
-            type="button"
-            onClick={onCopyLink}
-            className="pressable inline-flex w-full items-center justify-center gap-2 rounded-[12px] border border-[var(--accent-border)] bg-[var(--accent-soft)] py-2.5 text-[13.5px] font-bold text-[var(--accent)]"
-          >
-            <Copy className="h-4 w-4" />
-            复制房间分享链接发给朋友
-          </button>
+          <div className="grid grid-cols-2 gap-2">
+            <button
+              type="button"
+              onClick={onCopyLink}
+              className="pressable inline-flex items-center justify-center gap-1.5 rounded-[12px] border border-[var(--accent-border)] bg-[var(--accent-soft)] py-2.5 text-[13px] font-bold text-[var(--accent)]"
+            >
+              <Copy className="h-4 w-4" />
+              复制房间链接
+            </button>
+            <button
+              type="button"
+              onClick={onOpenAiConfig}
+              className={`pressable inline-flex items-center justify-center gap-1.5 rounded-[12px] border py-2.5 text-[13px] font-bold ${
+                room.llmConfigured
+                  ? 'border-[var(--positive)]/30 bg-[var(--positive-soft)] text-[var(--positive)]'
+                  : 'border-[var(--warn-border)] bg-[var(--warn-soft)] text-[var(--warn)]'
+              }`}
+            >
+              <KeyRound className="h-4 w-4" />
+              {room.llmConfigured ? 'AI 模型已就绪' : '配置 AI Key'}
+            </button>
+          </div>
 
           <div>
             <label className="mb-1.5 block text-[12px] font-bold text-[var(--ink-secondary)]">

@@ -41,9 +41,16 @@ import { createDatabase, type DbContext } from './db.js';
 import { loadServerConfig, type ServerConfig } from './env.js';
 import { FxService, type FxUpstreamFetcher } from './fx.js';
 import {
+  AI_PROVIDER_PRESETS,
   LlmUnavailableError,
+  clearStoredAiConfig,
   createDeepSeekCaller,
+  getPublicAiConfig,
   normalizeParsedDraft,
+  probeLlmConnection,
+  readStoredAiConfig,
+  resolveEffectiveAiConfig,
+  saveStoredAiConfig,
   type RawLlmCaller,
 } from './llm.js';
 
@@ -174,7 +181,7 @@ export function createApp(options: CreateAppOptions = {}): AppInstance {
   const db = createDatabase(config.dbPath);
   const { sqlite } = db;
   const fxService = new FxService(sqlite, options.fxFetcher, config.forceFxFallback);
-  const llmCaller = options.llmCaller ?? createDeepSeekCaller(config);
+  const llmCaller = options.llmCaller ?? createDeepSeekCaller(config, sqlite);
   const rateLimiter = new PinRateLimiter(5, 60_000);
 
   const app = new Hono();
@@ -217,7 +224,7 @@ export function createApp(options: CreateAppOptions = {}): AppInstance {
       customRates: getRoomCustomRates(room.id),
       aiCallsToday: room.ai_calls_date === today ? room.ai_calls_today : 0,
       aiDailyLimit: config.aiDailyLimit,
-      llmConfigured: Boolean(config.llmApiKey || options.llmCaller),
+      llmConfigured: Boolean(resolveEffectiveAiConfig(sqlite, config).apiKey || options.llmCaller),
     };
   };
 
@@ -338,14 +345,81 @@ export function createApp(options: CreateAppOptions = {}): AppInstance {
     return { room };
   };
 
-  // ==================== HEALTH & FX ====================
+  // ==================== HEALTH, AI CONFIG & FX ====================
   app.get('/api/health', (c) => {
     const row = sqlite.prepare('SELECT 1 AS ok').get() as { ok: number } | undefined;
     return c.json({
       status: 'ok',
       db: row?.ok === 1 ? 'ready' : 'error',
-      llmConfigured: Boolean(config.llmApiKey || options.llmCaller),
+      llmConfigured: Boolean(resolveEffectiveAiConfig(sqlite, config).apiKey || options.llmCaller),
     });
+  });
+
+  app.get('/api/ai-config', (c) => {
+    return c.json({ config: getPublicAiConfig(sqlite, config) });
+  });
+
+  app.post('/api/ai-config/test-save', async (c) => {
+    let body: unknown;
+    try {
+      body = await c.req.json();
+    } catch {
+      return c.json({ error: '请求体 JSON 格式错误' }, 400);
+    }
+    const obj = (typeof body === 'object' && body !== null ? body : {}) as Record<string, unknown>;
+    const provider =
+      obj.provider === 'qwen' || obj.provider === 'custom' ? obj.provider : 'deepseek';
+    const rawKey = typeof obj.apiKey === 'string' ? obj.apiKey.trim() : '';
+    const existing = readStoredAiConfig(sqlite);
+    const finalKey = rawKey || existing?.apiKey || config.llmApiKey;
+    if (!finalKey) {
+      return c.json({ error: '请填写 API Key' }, 400);
+    }
+
+    const preset = provider === 'custom' ? null : AI_PROVIDER_PRESETS[provider];
+    const baseUrl =
+      provider === 'custom'
+        ? (typeof obj.baseUrl === 'string' ? obj.baseUrl.trim() : '')
+        : (typeof obj.baseUrl === 'string' && obj.baseUrl.trim()
+            ? obj.baseUrl.trim()
+            : preset!.baseUrl);
+    const model =
+      provider === 'custom'
+        ? (typeof obj.model === 'string' ? obj.model.trim() : '')
+        : (typeof obj.model === 'string' && obj.model.trim()
+            ? obj.model.trim()
+            : preset!.model);
+
+    if (!baseUrl || !/^https?:\/\/.+/.test(baseUrl)) {
+      return c.json({ error: '请填写有效的接口地址（http/https）' }, 400);
+    }
+    if (!model) {
+      return c.json({ error: '请填写模型名称' }, 400);
+    }
+
+    // Save atomically first, then probe real connectivity (skip network probe only if skipProbe=true in unit tests)
+    saveStoredAiConfig(sqlite, { provider, apiKey: finalKey, baseUrl, model });
+    const publicCfg = getPublicAiConfig(sqlite, config);
+
+    if (obj.skipProbe === true) {
+      return c.json({ ok: true, saved: true, config: publicCfg });
+    }
+
+    const probe = await probeLlmConnection({
+      apiKey: finalKey,
+      baseUrl,
+      model,
+      timeoutMs: 12_000,
+    });
+    if (!probe.ok) {
+      return c.json({ ok: false, saved: true, error: probe.error, config: publicCfg }, 200);
+    }
+    return c.json({ ok: true, saved: true, config: publicCfg });
+  });
+
+  app.delete('/api/ai-config', (c) => {
+    clearStoredAiConfig(sqlite);
+    return c.json({ ok: true, config: getPublicAiConfig(sqlite, config) });
   });
 
   app.get('/api/fx/rates', async (c) => {

@@ -3,7 +3,11 @@ import path from 'node:path';
 import { createDatabase } from '../../server/db.js';
 import { loadServerConfig } from '../../server/env.js';
 import { FxService } from '../../server/fx.js';
-import { createDeepSeekCaller, normalizeParsedDraft } from '../../server/llm.js';
+import {
+  createDeepSeekCaller,
+  normalizeParsedDraft,
+  resolveEffectiveAiConfig,
+} from '../../server/llm.js';
 import type { MemberDTO, ParsedDraftDTO } from '../../shared/schema.js';
 
 interface BenchmarkCase {
@@ -93,18 +97,21 @@ function evaluateCase(tc: BenchmarkCase, actual: ParsedDraftDTO): { ok: boolean;
 
 async function main() {
   const config = loadServerConfig();
-  if (!config.llmApiKey) {
-    console.error('[BLOCKED] RULE-12 真实 DeepSeek 15 句口语基准测试需要环境变量 LLM_API_KEY（严禁 Mock 替代）。');
+  const dbPath = fs.existsSync(config.dbPath) ? config.dbPath : ':memory:';
+  const liveDb = createDatabase(dbPath);
+  const eff = resolveEffectiveAiConfig(liveDb.sqlite, config);
+  if (!eff.apiKey) {
+    liveDb.close();
+    console.error('[BLOCKED] RULE-12 真实 DeepSeek 15 句口语基准测试需要配置 API Key（环境变量 LLM_API_KEY 或在软件「AI 设置」中保存，严禁 Mock 替代）。');
     console.error('解锁命令：LLM_API_KEY=sk-xxx npm run test:benchmark');
     process.exit(2);
   }
 
   const fixturePath = path.resolve(process.cwd(), 'tests/fixtures/voice_benchmark_15.json');
   const fixture = JSON.parse(fs.readFileSync(fixturePath, 'utf-8')) as BenchmarkFile;
-  const db = createDatabase(':memory:');
-  const fxService = new FxService(db.sqlite, undefined, true);
+  const fxService = new FxService(liveDb.sqlite, undefined, true);
   const fxState = await fxService.getRatesState(fixture.room.baseCurrency);
-  const caller = createDeepSeekCaller(config);
+  const caller = createDeepSeekCaller(config, liveDb.sqlite);
 
   let passed = 0;
   let totalLatencyMs = 0;
@@ -141,7 +148,7 @@ async function main() {
     }
   }
 
-  db.close();
+  liveDb.close();
   const rate = Math.round((passed / fixture.cases.length) * 1000) / 10;
   const avgMs = Math.round(totalLatencyMs / fixture.cases.length);
   console.log(`\nRULE-12 汇总: ${passed}/${fixture.cases.length} (${rate}%) | 平均模型耗时: ${avgMs}ms`);

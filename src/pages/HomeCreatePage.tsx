@@ -1,6 +1,7 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { BUILTIN_CURRENCIES } from '@shared/currencies';
-import { Plane, Plus, Trash2 } from 'lucide-react';
+import { KeyRound, Plane, Plus, Trash2 } from 'lucide-react';
+import { AiConfigModal } from '../components/AiConfigModal';
 import { ApiError, api } from '../lib/api';
 import { saveActorMemberId } from '../lib/drafts';
 
@@ -20,6 +21,15 @@ export function HomeCreatePage({ onRoomCreated }: HomeCreatePageProps) {
   const [pin, setPin] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [aiModalOpen, setAiModalOpen] = useState(false);
+  const [aiConfigured, setAiConfigured] = useState(false);
+
+  useEffect(() => {
+    void api
+      .getAiConfig()
+      .then((res) => setAiConfigured(res.config.configured))
+      .catch(() => {});
+  }, []);
 
   const foreignChoices = BUILTIN_CURRENCIES.filter((c) => c.code !== baseCurrency).slice(0, 8);
 
@@ -109,13 +119,27 @@ export function HomeCreatePage({ onRoomCreated }: HomeCreatePageProps) {
             免注册发链接联机记账，语音一句话自动拆账抵扣
           </p>
         </div>
-        <button
-          type="button"
-          onClick={fillExample}
-          className="pressable shrink-0 rounded-full border border-[var(--accent-border)] bg-[var(--accent-soft)] px-3 py-1.5 text-[12px] font-bold text-[var(--accent)]"
-        >
-          填入示例
-        </button>
+        <div className="flex shrink-0 flex-col items-end gap-1.5">
+          <button
+            type="button"
+            onClick={() => setAiModalOpen(true)}
+            className={`pressable inline-flex items-center gap-1 rounded-full border px-3 py-1.5 text-[12px] font-bold ${
+              aiConfigured
+                ? 'border-[var(--positive)]/30 bg-[var(--positive-soft)] text-[var(--positive)]'
+                : 'border-[var(--warn-border)] bg-[var(--warn-soft)] text-[var(--warn)]'
+            }`}
+          >
+            <KeyRound className="h-3.5 w-3.5" />
+            {aiConfigured ? 'AI 已就绪' : '配置 AI'}
+          </button>
+          <button
+            type="button"
+            onClick={fillExample}
+            className="pressable rounded-full border border-[var(--accent-border)] bg-[var(--accent-soft)] px-3 py-1.5 text-[12px] font-bold text-[var(--accent)]"
+          >
+            填入示例
+          </button>
+        </div>
       </div>
 
       <form
@@ -301,6 +325,13 @@ export function HomeCreatePage({ onRoomCreated }: HomeCreatePageProps) {
           {submitting ? '正在创建…' : '创建并进入旅行账本'}
         </button>
       </form>
+
+      {aiModalOpen && (
+        <AiConfigModal
+          onClose={() => setAiModalOpen(false)}
+          onStatusChange={(ok) => setAiConfigured(ok)}
+        />
+      )}
     </div>
   );
 }

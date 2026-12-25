@@ -198,4 +198,58 @@ export const api = {
       },
     );
   },
+
+  getAiConfig() {
+    return requestJson<{
+      config: {
+        configured: boolean;
+        provider: 'deepseek' | 'qwen' | 'custom';
+        baseUrl: string;
+        model: string;
+        maskedKey: string | null;
+        source: 'ui' | 'env' | 'none';
+      };
+    }>('/api/ai-config');
+  },
+
+  saveAndTestAiConfig(payload: {
+    provider: 'deepseek' | 'qwen' | 'custom';
+    apiKey?: string;
+    baseUrl?: string;
+    model?: string;
+  }) {
+    return requestJson<{
+      ok: boolean;
+      saved: boolean;
+      error?: string;
+      config: {
+        configured: boolean;
+        provider: 'deepseek' | 'qwen' | 'custom';
+        baseUrl: string;
+        model: string;
+        maskedKey: string | null;
+        source: 'ui' | 'env' | 'none';
+      };
+    }>('/api/ai-config/test-save', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+      timeoutMs: 15_000,
+    });
+  },
+
+  clearAiConfig() {
+    return requestJson<{
+      ok: boolean;
+      config: {
+        configured: boolean;
+        provider: 'deepseek' | 'qwen' | 'custom';
+        baseUrl: string;
+        model: string;
+        maskedKey: string | null;
+        source: 'ui' | 'env' | 'none';
+      };
+    }>('/api/ai-config', {
+      method: 'DELETE',
+    });
+  },
 };
