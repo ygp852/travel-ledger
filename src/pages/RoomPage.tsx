@@ -80,7 +80,6 @@ export function RoomPage({ token, onGoHome }: RoomPageProps) {
   // Voice / Parse bar state
   const [voiceText, setVoiceText] = useState('');
   const [parsing, setParsing] = useState(false);
-  const [autoParseCounting, setAutoParseCounting] = useState(false);
   const [autoParseCancelTick, setAutoParseCancelTick] = useState(0);
   const voiceInputRef = useRef<HTMLTextAreaElement | null>(null);
   const [parseFallbackBanner, setParseFallbackBanner] = useState<string | null>(null);
@@ -977,19 +976,6 @@ export function RoomPage({ token, onGoHome }: RoomPageProps) {
           </div>
         )}
 
-        {autoParseCounting && !parsing && (
-          <div className="pointer-events-auto flex items-center justify-between rounded-[12px] border border-[var(--accent-border)] bg-[var(--accent-soft)] px-3 py-1.5 text-[12px] font-bold text-[var(--accent)] shadow-xs">
-            <span>说完停顿，即将自动识别记账…</span>
-            <button
-              type="button"
-              onClick={() => setAutoParseCancelTick((n) => n + 1)}
-              className="underline"
-            >
-              取消
-            </button>
-          </div>
-        )}
-
         <form
           onSubmit={(e) => {
             e.preventDefault();
@@ -1021,7 +1007,6 @@ export function RoomPage({ token, onGoHome }: RoomPageProps) {
             }
             autoSubmitDelayMs={1800}
             minAutoSubmitLength={4}
-            onAutoCountdownChange={setAutoParseCounting}
             cancelSignal={autoParseCancelTick}
             maxLength={500}
             placeholder="说一句记账：买水 260 日元…"

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { BUILTIN_CURRENCIES } from '@shared/currencies';
-import { CheckCircle2, KeyRound, Loader2, Mic, Plus, Sparkles, Trash2 } from 'lucide-react';
+import { CheckCircle2, KeyRound, Loader2, Plus, Sparkles, Trash2 } from 'lucide-react';
 import laoyangAvatar from '../assets/avatar-laoyang.jpg';
 import { AiConfigModal } from '../components/AiConfigModal';
 import { VoiceTextarea } from '../components/VoiceTextarea';
@@ -27,8 +27,6 @@ export function HomeCreatePage({ onRoomCreated }: HomeCreatePageProps) {
   const [aiConfigured, setAiConfigured] = useState(false);
   const [aiPromptText, setAiPromptText] = useState('');
   const [aiParsing, setAiParsing] = useState(false);
-  const [autoFillOnPause, setAutoFillOnPause] = useState(true);
-  const [autoFillCounting, setAutoFillCounting] = useState(false);
   const [autoFillCancelTick, setAutoFillCancelTick] = useState(0);
   const aiInputRef = useRef<HTMLTextAreaElement | null>(null);
   const [aiFillNotice, setAiFillNotice] = useState<{
@@ -221,23 +219,9 @@ export function HomeCreatePage({ onRoomCreated }: HomeCreatePageProps) {
         aria-label="一句话 AI 自动建账本"
         className="mb-4 rounded-[var(--radius-card)] border border-[var(--accent-border)] bg-[var(--bg-surface)] p-4 shadow-[var(--shadow-card)]"
       >
-        <div className="mb-2 flex items-center justify-between gap-2">
-          <div className="flex items-center gap-1.5 text-[13.5px] font-extrabold text-[var(--ink-primary)]">
-            <Sparkles className="h-4 w-4 text-[var(--accent)]" />
-            <span>一句话 AI 自动建账本</span>
-          </div>
-          <button
-            type="button"
-            onClick={() => setAutoFillOnPause((prev) => !prev)}
-            className={`pressable inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-bold ${
-              autoFillOnPause
-                ? 'bg-[var(--accent-soft)] text-[var(--accent)]'
-                : 'bg-[var(--bg-subtle)] text-[var(--ink-muted)]'
-            }`}
-          >
-            <Mic className="h-3 w-3" />
-            {autoFillOnPause ? '停顿自动填入：开' : '停顿自动填入：关'}
-          </button>
+        <div className="mb-2 flex items-center gap-1.5 text-[13.5px] font-extrabold text-[var(--ink-primary)]">
+          <Sparkles className="h-4 w-4 text-[var(--accent)]" />
+          <span>一句话 AI 自动建账本</span>
         </div>
 
         <VoiceTextarea
@@ -252,28 +236,14 @@ export function HomeCreatePage({ onRoomCreated }: HomeCreatePageProps) {
           onSubmitText={(text) => {
             void handleAiFillSetup(text);
           }}
-          autoSubmitEnabled={autoFillOnPause && aiConfigured && !aiParsing}
+          autoSubmitEnabled={aiConfigured && !aiParsing}
           autoSubmitDelayMs={1800}
           minAutoSubmitLength={5}
-          onAutoCountdownChange={setAutoFillCounting}
           cancelSignal={autoFillCancelTick}
           ariaLabel="一句话 AI 建账本输入框"
-          placeholder="点这里用手机语音输入法直接说，边说边出字，说完停顿一下自动填入"
+          placeholder="直接用语音说去哪、和谁一起，说完自动帮你填好"
           className="w-full resize-none rounded-[var(--radius-inner)] border border-[var(--border-subtle)] bg-[var(--bg-inset)] px-3 py-2.5 text-[14px] leading-relaxed text-[var(--ink-primary)] outline-none placeholder:text-[var(--ink-muted)] focus:border-[var(--accent)] focus:bg-[var(--bg-surface)]"
         />
-
-        {autoFillCounting && !aiParsing && (
-          <div className="mt-1.5 flex items-center justify-between rounded-[8px] bg-[var(--accent-soft)] px-2.5 py-1 text-[11.5px] font-bold text-[var(--accent)]">
-            <span>说完停顿，即将自动 AI 填入…（继续说话会自动重置）</span>
-            <button
-              type="button"
-              onClick={() => setAutoFillCancelTick((n) => n + 1)}
-              className="underline"
-            >
-              取消
-            </button>
-          </div>
-        )}
 
         <div className="mt-2 flex flex-wrap items-center gap-1.5">
           {[
