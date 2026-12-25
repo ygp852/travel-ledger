@@ -932,6 +932,12 @@ export function RoomPage({ token, onGoHome }: RoomPageProps) {
                           </span>
                         </div>
 
+                        {exp.note && exp.note.trim() && (
+                          <div className="mt-1 truncate text-[12px] text-[var(--ink-muted)]">
+                            备注：{exp.note}
+                          </div>
+                        )}
+
                         <div className="mt-1 flex items-center justify-between text-[11px] text-[var(--ink-muted)]">
                           <span>
                             由 {exp.createdByName} 记录

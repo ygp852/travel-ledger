@@ -757,6 +757,20 @@ export function ConfirmSheet({
               )}
             </div>
 
+            {/* Editable AI-extracted note */}
+            <div className="rounded-[var(--radius-inner)] border border-[var(--border-subtle)] bg-[var(--bg-inset)] p-2.5">
+              <label className="mb-1 block text-[11.5px] font-semibold text-[var(--ink-muted)]">
+                备注（入住日期、车次、明细等，自动提取可微调）
+              </label>
+              <input
+                value={note}
+                onChange={(e) => setNote(e.target.value)}
+                maxLength={200}
+                placeholder="选填：如 12/31-1/1 入住、两张高铁票等"
+                className="w-full bg-transparent text-[13.5px] font-medium text-[var(--ink-primary)] placeholder:text-[var(--ink-muted)] outline-none"
+              />
+            </div>
+
             {/* Deterministic allocation preview */}
             {liveCalc.error ? (
               <div className="rounded-[10px] bg-[var(--negative-soft)] px-3 py-2 text-[12.5px] font-bold text-[var(--negative)]">

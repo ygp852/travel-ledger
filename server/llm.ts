@@ -124,7 +124,13 @@ ${memberLines}
    - "exact"：口语直接说清了每个人的具体金额（如“一共 100，我 50 老王 30 小李 20”），填 exactSplits。
    - "personal_self"：自己掏钱给自己买、不参与 AA（如“我自己买了张黑胶唱片 4500 日元”），payerId 填本人。
    - "personal_for_other"：帮另一位成员单独代买私人物品（如“我帮小美代买药妆 200 块”），payerId 填付款人，beneficiaryId 填受益人。
-10. 对听不清、缺失或模糊的字段，把字段名放入 needsReviewFields（可选值：amount, currency, payer, splits, date, category）。
+10. 备注 note 提取规则（非常重要）：
+   - note 用于保存对账有用的消费补充信息，凡是原文提到但未放进其他字段的关键信息必须自动提取进 note，例如：
+     * 住宿/门票/租车的日期区间或晚数（如原文“12/31至1月1日的北海酒店费用” -> note="12/31-1/1 住宿"）
+     * 航班号/车次/出发地目的地/张数（如“两张高铁票 12/30 出发”）
+     * 具体店名、菜品/物品明细、房间数、额外说明
+   - 严禁把“未说明付款人”“另两人未指明”“某某付款买水20元”这类 AI 自检/重复播报写进 note！缺少信息只需放入 needsReviewFields；若原文无额外补充信息，note 填空字符串 ""。
+11. 对听不清、缺失或模糊的字段，把字段名放入 needsReviewFields（可选值：amount, currency, payer, splits, date, category）。
 
 输出 JSON Schema：
 {
@@ -144,7 +150,7 @@ ${memberLines}
   "fromMemberId": "成员id或null(仅settlement)",
   "toMemberId": "成员id或null(仅settlement)",
   "baseAmountMajor": number或null(仅settlement),
-  "note": "可选备注",
+  "note": "对账补充备注(如日期区间/晚数/车次/物品明细，无则留空)",
   "needsReviewFields": ["字段名"]
 }`;
 }
