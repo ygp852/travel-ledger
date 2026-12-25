@@ -657,4 +657,97 @@ describe('RISK-01..RISK-07 API & Security Integration Suite', () => {
     const delData = (await delRes.json()) as { config: { configured: boolean } };
     expect(delData.config.configured).toBe(false);
   });
+
+  it('ROOM-SETUP-AI: degrades cleanly without key and normalizes AI room setup currencies, members, aliases and PIN', async () => {
+    const noKeyInst = spawnTestApp({ llmApiKey: '' });
+    const noKeyRes = await noKeyInst.app.request('/api/rooms/parse-setup', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ text: '下周我和老王小李去日本玩五天' }),
+    });
+    expect(noKeyRes.status).toBe(503);
+    const noKeyJson = (await noKeyRes.json()) as { error: string; fallbackManual: boolean };
+    expect(noKeyJson.fallbackManual).toBe(true);
+
+    const mockInst = createApp({
+      config: {
+        dbPath: ':memory:',
+        sessionSecret: 'test-secret-room-setup-1234567890',
+        llmApiKey: 'mock-key',
+      },
+      serveDist: false,
+      roomSetupCaller: async (ctx) => {
+        if (ctx.text.includes('云南')) {
+          return {
+            name: '云南自驾游',
+            baseCurrency: 'CNY',
+            defaultCurrency: 'CNY',
+            commonCurrencies: ['CNY'], // should be stripped since same as base
+            members: [
+              { name: '老杨', aliases: [] },
+              { name: '大伟', aliases: ['伟哥'] },
+            ],
+            pin: null,
+          };
+        }
+        return {
+          name: '东京五日游',
+          baseCurrency: 'CNY',
+          defaultCurrency: 'JPY',
+          commonCurrencies: ['JPY', 'USD', 'INVALID_CODE'],
+          members: [
+            { name: '老杨', aliases: [] },
+            { name: '王明', aliases: ['老王', '老王'] },
+            { name: '老王', aliases: ['重复碰撞'] }, // collides with 王明 alias, must be deduped
+            { name: '小李', aliases: [] },
+          ],
+          pin: '2026',
+        };
+      },
+    });
+    cleanups.push(() => mockInst.db.close());
+
+    const jpRes = await mockInst.app.request('/api/rooms/parse-setup', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ text: '下周我和王明(叫老王)、小李去东京玩五天，口令2026' }),
+    });
+    expect(jpRes.status).toBe(200);
+    const jpJson = (await jpRes.json()) as {
+      setup: {
+        name: string;
+        baseCurrency: string;
+        defaultCurrency: string;
+        commonCurrencies: string[];
+        members: Array<{ name: string; aliases: string[] }>;
+        pin: string;
+      };
+    };
+    expect(jpJson.setup).toMatchObject({
+      name: '东京五日游',
+      baseCurrency: 'CNY',
+      defaultCurrency: 'JPY',
+      commonCurrencies: ['JPY', 'USD'],
+      pin: '2026',
+    });
+    expect(jpJson.setup.members).toEqual([
+      { name: '老杨', aliases: [] },
+      { name: '王明', aliases: ['老王'] },
+      { name: '小李', aliases: [] },
+    ]);
+
+    const ynRes = await mockInst.app.request('/api/rooms/parse-setup', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ text: '国庆我和大伟去云南自驾' }),
+    });
+    expect(ynRes.status).toBe(200);
+    const ynJson = (await ynRes.json()) as {
+      setup: { baseCurrency: string; defaultCurrency: string; commonCurrencies: string[]; pin: string };
+    };
+    expect(ynJson.setup.baseCurrency).toBe('CNY');
+    expect(ynJson.setup.defaultCurrency).toBe('CNY');
+    expect(ynJson.setup.commonCurrencies).toEqual([]);
+    expect(ynJson.setup.pin).toBe('');
+  });
 });

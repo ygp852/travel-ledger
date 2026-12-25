@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { BUILTIN_CURRENCIES } from '@shared/currencies';
-import { KeyRound, Plus, Trash2 } from 'lucide-react';
+import { CheckCircle2, KeyRound, Loader2, Mic, Plus, Sparkles, Trash2 } from 'lucide-react';
 import laoyangAvatar from '../assets/avatar-laoyang.jpg';
 import { AiConfigModal } from '../components/AiConfigModal';
 import { ApiError, api } from '../lib/api';
@@ -24,6 +24,13 @@ export function HomeCreatePage({ onRoomCreated }: HomeCreatePageProps) {
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [aiModalOpen, setAiModalOpen] = useState(false);
   const [aiConfigured, setAiConfigured] = useState(false);
+  const [aiPromptText, setAiPromptText] = useState('');
+  const [aiParsing, setAiParsing] = useState(false);
+  const [aiFillNotice, setAiFillNotice] = useState<{
+    summary: string;
+    notes: string[];
+  } | null>(null);
+  const [aiParseError, setAiParseError] = useState<string | null>(null);
 
   useEffect(() => {
     void api
@@ -32,7 +39,58 @@ export function HomeCreatePage({ onRoomCreated }: HomeCreatePageProps) {
       .catch(() => {});
   }, []);
 
-  const foreignChoices = BUILTIN_CURRENCIES.filter((c) => c.code !== baseCurrency).slice(0, 8);
+  const topForeign = BUILTIN_CURRENCIES.filter((c) => c.code !== baseCurrency).slice(0, 8);
+  const extraSelectedForeign = BUILTIN_CURRENCIES.filter(
+    (c) =>
+      c.code !== baseCurrency &&
+      commonCurrencies.includes(c.code) &&
+      !topForeign.some((t) => t.code === c.code),
+  );
+  const foreignChoices = [...topForeign, ...extraSelectedForeign];
+
+  const handleAiFillSetup = async (overrideText?: string) => {
+    const raw = (overrideText ?? aiPromptText).trim();
+    if (!raw) {
+      setAiParseError('先说一句这次去哪玩、和谁一起，再点 AI 自动填入');
+      return;
+    }
+    setAiParsing(true);
+    setAiParseError(null);
+    setAiFillNotice(null);
+    setErrorMsg(null);
+    try {
+      const { setup } = await api.parseRoomSetup({
+        text: raw,
+        defaultSelfName: '老杨',
+      });
+      setName(setup.name);
+      setBaseCurrency(setup.baseCurrency);
+      setCommonCurrencies(setup.commonCurrencies);
+      setDefaultCurrency(setup.defaultCurrency);
+      setMembers(
+        setup.members.map((m) => ({
+          name: m.name,
+          aliasesText: m.aliases.join('、'),
+        })),
+      );
+      setPin(setup.pin);
+      const validMemberCount = setup.members.filter((m) => m.name.trim()).length;
+      const currencyText =
+        setup.commonCurrencies.length > 0
+          ? `${setup.defaultCurrency} 等 ${setup.commonCurrencies.length} 种外币`
+          : `${setup.baseCurrency} 人民币`;
+      setAiFillNotice({
+        summary: `已自动填好「${setup.name}」（${currencyText} · ${validMemberCount} 位成员），核对无误点最下方创建即可`,
+        notes: setup.notes,
+      });
+    } catch (err) {
+      setAiParseError(
+        err instanceof ApiError ? err.message : 'AI 解析失败，请稍后重试或直接手动填写',
+      );
+    } finally {
+      setAiParsing(false);
+    }
+  };
 
   const toggleForeign = (code: string) => {
     setCommonCurrencies((prev) => {
@@ -152,6 +210,108 @@ export function HomeCreatePage({ onRoomCreated }: HomeCreatePageProps) {
         </div>
       </div>
 
+      {/* One-Sentence AI Room Setup Card */}
+      <section
+        aria-label="一句话 AI 自动建账本"
+        className="mb-4 rounded-[var(--radius-card)] border border-[var(--accent-border)] bg-[var(--bg-surface)] p-4 shadow-[var(--shadow-card)]"
+      >
+        <div className="mb-2 flex items-center justify-between gap-2">
+          <div className="flex items-center gap-1.5 text-[13.5px] font-extrabold text-[var(--ink-primary)]">
+            <Sparkles className="h-4 w-4 text-[var(--accent)]" />
+            <span>一句话 AI 自动建账本</span>
+          </div>
+          <span className="inline-flex items-center gap-1 rounded-full bg-[var(--accent-soft)] px-2 py-0.5 text-[11px] font-bold text-[var(--accent)]">
+            <Mic className="h-3 w-3" />
+            支持语音输入法
+          </span>
+        </div>
+
+        <textarea
+          rows={2}
+          value={aiPromptText}
+          onChange={(e) => {
+            setAiPromptText(e.target.value);
+            if (aiParseError) setAiParseError(null);
+          }}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' && !e.shiftKey) {
+              e.preventDefault();
+              void handleAiFillSetup();
+            }
+          }}
+          placeholder="直接说去哪、和谁一起，如：“下周我和老王、小李、小美去日本东京玩5天，口令2026”"
+          className="w-full resize-none rounded-[var(--radius-inner)] border border-[var(--border-subtle)] bg-[var(--bg-inset)] px-3 py-2.5 text-[14px] leading-relaxed text-[var(--ink-primary)] outline-none placeholder:text-[var(--ink-muted)] focus:border-[var(--accent)] focus:bg-[var(--bg-surface)]"
+        />
+
+        <div className="mt-2 flex flex-wrap items-center gap-1.5">
+          {[
+            { label: '日本东京', text: '下周我和老王、小李、小美去日本东京玩五天，口令 2026' },
+            { label: '泰国清迈', text: '我和老婆还有阿强去泰国清迈玩，平时花泰铢，也带点美元' },
+            { label: '云南自驾', text: '国庆我和大伟、小周、阿琳去云南自驾游一周' },
+          ].map((ex) => (
+            <button
+              key={ex.label}
+              type="button"
+              onClick={() => {
+                setAiPromptText(ex.text);
+                setAiParseError(null);
+              }}
+              className="pressable rounded-full border border-[var(--border-subtle)] bg-[var(--bg-inset)] px-2.5 py-1 text-[11.5px] font-semibold text-[var(--ink-secondary)]"
+            >
+              试一句：{ex.label}
+            </button>
+          ))}
+        </div>
+
+        {aiParseError && (
+          <div className="mt-2.5 flex items-center justify-between gap-2 rounded-[10px] bg-[var(--warn-soft)] px-3 py-2 text-[12.5px] font-bold text-[var(--warn)]">
+            <span className="min-w-0 flex-1">{aiParseError}</span>
+            {!aiConfigured && (
+              <button
+                type="button"
+                onClick={() => setAiModalOpen(true)}
+                className="pressable shrink-0 rounded-full bg-[var(--accent-solid)] px-2.5 py-1 text-[11.5px] font-bold text-[var(--accent-on)]"
+              >
+                去配置 AI
+              </button>
+            )}
+          </div>
+        )}
+
+        {aiFillNotice && (
+          <div className="mt-2.5 rounded-[10px] border border-[var(--positive)]/25 bg-[var(--positive-soft)] px-3 py-2 text-[12.5px] font-bold text-[var(--positive)]">
+            <div className="flex items-start gap-1.5">
+              <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" />
+              <span>{aiFillNotice.summary}</span>
+            </div>
+            {aiFillNotice.notes.map((n, i) => (
+              <div key={i} className="mt-1 pl-5 text-[12px] font-semibold text-[var(--warn)]">
+                • {n}
+              </div>
+            ))}
+          </div>
+        )}
+
+        <button
+          type="button"
+          disabled={aiParsing || !aiPromptText.trim()}
+          onClick={() => void handleAiFillSetup()}
+          className="pressable mt-2.5 inline-flex w-full items-center justify-center gap-1.5 rounded-[12px] bg-[var(--accent)] py-2.5 text-[14px] font-bold text-white disabled:opacity-45"
+        >
+          {aiParsing ? (
+            <>
+              <Loader2 className="h-4 w-4 animate-spin" />
+              <span>AI 正在识别行程、币种和朋友…</span>
+            </>
+          ) : (
+            <>
+              <Sparkles className="h-4 w-4" />
+              <span>AI 自动填入下方账本</span>
+            </>
+          )}
+        </button>
+      </section>
+
       <form
         onSubmit={handleSubmit}
         className="space-y-4 rounded-[var(--radius-card)] bg-[var(--bg-surface)] p-5 shadow-[var(--shadow-card)]"
@@ -198,7 +358,7 @@ export function HomeCreatePage({ onRoomCreated }: HomeCreatePageProps) {
               }}
               className="w-full rounded-[var(--radius-inner)] border border-[var(--border-subtle)] bg-[var(--bg-inset)] px-3 py-2.5 text-[14px] font-bold"
             >
-              {BUILTIN_CURRENCIES.slice(0, 8).map((c) => (
+              {BUILTIN_CURRENCIES.map((c) => (
                 <option key={c.code} value={c.code}>
                   {c.code} {c.name}
                 </option>

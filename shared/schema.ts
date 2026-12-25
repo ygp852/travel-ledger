@@ -275,3 +275,23 @@ export interface ParsedSettlementDraftDTO {
 }
 
 export type ParsedDraftDTO = ParsedExpenseDraftDTO | ParsedSettlementDraftDTO;
+
+export const ParseRoomSetupSchema = z.object({
+  text: z
+    .string()
+    .trim()
+    .min(1, '请先说出或输入这次旅行和同行朋友')
+    .max(500, '单次输入不能超过 500 字'),
+  defaultSelfName: z.string().trim().min(1).max(20).optional().default('老杨'),
+});
+
+export interface ParsedRoomSetupDTO {
+  rawText: string;
+  name: string;
+  baseCurrency: string;
+  defaultCurrency: string;
+  commonCurrencies: string[];
+  members: Array<{ name: string; aliases: string[] }>;
+  pin: string;
+  notes: string[];
+}

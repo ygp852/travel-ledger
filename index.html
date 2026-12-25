@@ -11,8 +11,41 @@
     <link rel="manifest" href="%BASE_URL%manifest.webmanifest" />
     <title>老杨旅行记账</title>
   </head>
-  <body>
-    <div id="root"></div>
+  <body style="margin:0;background:#F3F5F8;color:#0F2D52;font-family:-apple-system,BlinkMacSystemFont,'PingFang SC','Microsoft YaHei',sans-serif;">
+    <div id="root">
+      <div id="boot-splash" style="min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:24px;text-align:center;">
+        <div style="font-size:18px;font-weight:800;margin-bottom:8px;">老杨旅行记账</div>
+        <div id="boot-status" style="font-size:13px;color:#5B6B82;">正在加载页面…</div>
+        <pre id="boot-error" style="display:none;margin-top:12px;max-width:340px;white-space:pre-wrap;word-break:break-all;background:#FFF1F2;color:#BE123C;border:1px solid #FECDD3;border-radius:10px;padding:10px;font-size:12px;text-align:left;"></pre>
+        <button id="boot-retry" type="button" onclick="location.reload()" style="display:none;margin-top:14px;background:#0F2D52;color:#fff;border:0;border-radius:10px;padding:10px 20px;font-size:14px;font-weight:700;">重新加载</button>
+      </div>
+    </div>
+    <script>
+      (function () {
+        function showBootError(msg) {
+          var splash = document.getElementById('boot-splash');
+          if (!splash) return;
+          var st = document.getElementById('boot-status');
+          var er = document.getElementById('boot-error');
+          var btn = document.getElementById('boot-retry');
+          if (st) st.textContent = '页面加载遇到异常，请点下方重试或截图反馈';
+          if (er) { er.style.display = 'block'; er.textContent = String(msg || '未知错误'); }
+          if (btn) btn.style.display = 'inline-block';
+        }
+        window.addEventListener('error', function (e) {
+          var detail = (e && e.message) ? e.message : (e && e.target && e.target.src ? '资源加载失败: ' + e.target.src : '脚本错误');
+          showBootError(detail);
+        }, true);
+        window.addEventListener('unhandledrejection', function (e) {
+          showBootError(e && e.reason ? (e.reason.message || String(e.reason)) : '异步初始化失败');
+        });
+        setTimeout(function () {
+          if (document.getElementById('boot-splash')) {
+            showBootError('页面初始化超时，可能是网络较慢或系统 WebView 版本过旧 (' + navigator.userAgent + ')');
+          }
+        }, 8000);
+      })();
+    </script>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

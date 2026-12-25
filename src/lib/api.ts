@@ -2,6 +2,7 @@ import type {
   ExpenseDTO,
   LedgerSnapshotDTO,
   ParsedDraftDTO,
+  ParsedRoomSetupDTO,
   RoomMetaDTO,
   SettlementDTO,
 } from '@shared/schema';
@@ -106,6 +107,14 @@ export const api = {
     return requestJson<{ room: RoomMetaDTO }>('/api/rooms', {
       method: 'POST',
       body: JSON.stringify(payload),
+    });
+  },
+
+  parseRoomSetup(payload: { text: string; defaultSelfName?: string }) {
+    return requestJson<{ setup: ParsedRoomSetupDTO }>('/api/rooms/parse-setup', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+      timeoutMs: 16_000,
     });
   },
 

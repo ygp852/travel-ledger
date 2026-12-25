@@ -2,6 +2,7 @@ import type Database from 'better-sqlite3';
 import OpenAI from 'openai';
 import { z } from 'zod';
 import {
+  BUILTIN_CURRENCIES,
   getCurrencyDecimals,
   majorToMinor,
   normalizeCurrencyCode,
@@ -11,6 +12,7 @@ import type {
   FxRatesStateDTO,
   MemberDTO,
   ParsedDraftDTO,
+  ParsedRoomSetupDTO,
   SplitMode,
 } from '../shared/schema.js';
 import { DATE_RE, EXPENSE_CATEGORIES, SPLIT_MODES } from '../shared/schema.js';
@@ -523,5 +525,178 @@ export function normalizeParsedDraft(
     beneficiaryId,
     note: (raw.note ?? '').slice(0, 200),
     needsReviewFields: Array.from(reviewSet),
+  };
+}
+
+// ==================== AI ROOM SETUP PARSER ====================
+
+const RawRoomSetupSchema = z.object({
+  name: z.string().optional(),
+  baseCurrency: z.string().nullable().optional(),
+  defaultCurrency: z.string().nullable().optional(),
+  commonCurrencies: z.array(z.string()).optional(),
+  members: z
+    .array(
+      z.object({
+        name: z.string(),
+        aliases: z.array(z.string()).optional(),
+      }),
+    )
+    .optional(),
+  pin: z.string().nullable().optional(),
+});
+
+export type RawRoomSetupOutput = z.infer<typeof RawRoomSetupSchema>;
+
+export interface RoomSetupParseContext {
+  text: string;
+  defaultSelfName: string;
+}
+
+export type RawRoomSetupCaller = (ctx: RoomSetupParseContext) => Promise<RawRoomSetupOutput>;
+
+export function buildRoomSetupSystemPrompt(defaultSelfName: string): string {
+  const currencyList = BUILTIN_CURRENCIES.map((c) => `${c.code}(${c.name})`).join('、');
+  return `你是「老杨旅行记账」的建账本语义抽取助手。你的任务是把用户口语化描述的一句话（旅行目的地、时间/主题、同行成员与外号、涉及币种、可选口令）拆解成严格 JSON 对象。
+铁律：
+1. 只输出合法 JSON，不要输出 Markdown 代码块或任何解释文字。
+2. 支持的币种代码：${currencyList}。
+3. 字段定义：
+   - name: 简洁好记的中文旅行名称（4-18字），如"东京五日游""清迈三人行""云南自驾游"。
+   - baseCurrency: 结算本位币，默认 "CNY"（仅在用户明确说最终用其他币种结算时改）。
+   - defaultCurrency: 按目的地推断当地主要消费币种：
+     * 日本/东京/大阪/京都/北海道 -> "JPY"
+     * 泰国/曼谷/清迈/普吉 -> "THB"
+     * 中国大陆城市（北京/上海/云南/四川/成都/三亚/新疆/西藏/西安/国内等）-> "CNY"
+     * 香港 -> "HKD"；澳门 -> "MOP"；台湾 -> "TWD"
+     * 欧洲/法国/意大利/德国/西班牙/葡萄牙/荷兰 -> "EUR"；英国 -> "GBP"；瑞士 -> "CHF"
+     * 美国 -> "USD"；新加坡 -> "SGD"；韩国/首尔/济州 -> "KRW"；马来西亚 -> "MYR"；越南 -> "VND"；澳洲 -> "AUD"；加拿大 -> "CAD"；新西兰 -> "NZD"；迪拜/阿联酋 -> "AED"
+   - commonCurrencies: 这次旅行会用到的外币代码数组（不含 baseCurrency）。如果是中国大陆国内游且未提外币，返回空数组 []；如果是出境游，至少包含目的地货币，若用户还顺带提到其他外币（如"带点美元"）一并加入。
+   - members: 同行成员数组，每项 {"name": "姓名", "aliases": ["外号"]}。
+     * 如果句子里提到"我/自己/咱们/我们"或隐含说话人自己同行（例如"和老王、小李去日本"），请把说话人放在第 1 位，姓名默认填 "${defaultSelfName}"（除非用户明确说了自己的名字）。
+     * 如果明确提到某人外号（如"王明叫老王""陈美琪外号小美"），放进 aliases；否则 aliases 为 []。
+     * 成员人数上限 12 人，不要重复同一人。
+   - pin: 仅当用户明确提到 4 位数字房间口令/密码时返回 4 位数字字符串（如 "2026"），否则返回 null。`;
+}
+
+export function createRoomSetupLlmCaller(
+  envConfig: ServerConfig,
+  sqlite?: Database.Database,
+): RawRoomSetupCaller {
+  return async (ctx: RoomSetupParseContext): Promise<RawRoomSetupOutput> => {
+    const eff = sqlite
+      ? resolveEffectiveAiConfig(sqlite, envConfig)
+      : {
+          apiKey: envConfig.llmApiKey,
+          baseUrl: envConfig.llmBaseUrl,
+          model: envConfig.llmModel,
+        };
+    if (!eff.apiKey) {
+      throw new LlmUnavailableError('尚未配置大模型 API Key，点右上角「配置 AI」填入即可使用一句话建账本');
+    }
+
+    const client = new OpenAI({
+      apiKey: eff.apiKey,
+      baseURL: eff.baseUrl,
+      timeout: envConfig.llmTimeoutMs,
+      maxRetries: 0,
+    });
+
+    const completion = await client.chat.completions.create({
+      model: eff.model,
+      temperature: 0,
+      response_format: { type: 'json_object' },
+      messages: [
+        { role: 'system', content: buildRoomSetupSystemPrompt(ctx.defaultSelfName) },
+        { role: 'user', content: ctx.text },
+      ],
+    });
+
+    const content = completion.choices[0]?.message?.content;
+    if (!content) {
+      throw new LlmUnavailableError('大模型未返回解析结果，请重试或手动填写');
+    }
+    const jsonMatch = content.trim().match(/\{[\s\S]*\}/);
+    if (!jsonMatch) {
+      throw new LlmUnavailableError('大模型返回格式异常，请重试或手动填写');
+    }
+    const parsedJson: unknown = JSON.parse(jsonMatch[0]);
+    return RawRoomSetupSchema.parse(parsedJson);
+  };
+}
+
+export function normalizeParsedRoomSetup(
+  raw: RawRoomSetupOutput,
+  ctx: RoomSetupParseContext,
+): ParsedRoomSetupDTO {
+  const builtinCodes = new Set(BUILTIN_CURRENCIES.map((c) => c.code));
+  const pickValidCurrency = (code: string | null | undefined, fallback: string): string => {
+    if (!code) return fallback;
+    const norm = normalizeCurrencyCode(code);
+    return builtinCodes.has(norm) ? norm : fallback;
+  };
+
+  const baseCurrency = pickValidCurrency(raw.baseCurrency, 'CNY');
+  const defaultCurrency = pickValidCurrency(raw.defaultCurrency, baseCurrency);
+
+  const commonSet = new Set<string>();
+  for (const c of raw.commonCurrencies ?? []) {
+    const norm = normalizeCurrencyCode(c);
+    if (builtinCodes.has(norm) && norm !== baseCurrency) {
+      commonSet.add(norm);
+    }
+  }
+  if (defaultCurrency !== baseCurrency) {
+    commonSet.add(defaultCurrency);
+  }
+  const commonCurrencies = Array.from(commonSet);
+
+  // Deduplicate members & aliases strictly so CreateRoom validation always passes
+  const usedLabels = new Set<string>();
+  const members: Array<{ name: string; aliases: string[] }> = [];
+  for (const m of raw.members ?? []) {
+    const cleanName = m.name.trim().slice(0, 20);
+    if (!cleanName) continue;
+    const lowerName = cleanName.toLowerCase();
+    if (usedLabels.has(lowerName)) continue;
+    usedLabels.add(lowerName);
+
+    const cleanAliases: string[] = [];
+    for (const a of m.aliases ?? []) {
+      const ca = a.trim().slice(0, 20);
+      if (!ca) continue;
+      const lowerA = ca.toLowerCase();
+      if (usedLabels.has(lowerA)) continue;
+      usedLabels.add(lowerA);
+      cleanAliases.push(ca);
+      if (cleanAliases.length >= 5) break;
+    }
+    members.push({ name: cleanName, aliases: cleanAliases });
+    if (members.length >= 12) break;
+  }
+
+  const notes: string[] = [];
+  if (members.length === 0) {
+    members.push({ name: ctx.defaultSelfName, aliases: [] }, { name: '', aliases: [] });
+    notes.push('未识别到同行朋友姓名，请手动补充至少 1 位同行成员');
+  } else if (members.length === 1) {
+    members.push({ name: '', aliases: [] });
+    notes.push('只识别到 1 位成员，请再补充至少 1 位同行朋友');
+  }
+
+  const pinDigits = (raw.pin ?? '').replace(/\D/g, '');
+  const pin = pinDigits.length === 4 ? pinDigits : '';
+
+  const name = (raw.name?.trim() || ctx.text.trim().slice(0, 18)).slice(0, 40);
+
+  return {
+    rawText: ctx.text,
+    name,
+    baseCurrency,
+    defaultCurrency,
+    commonCurrencies,
+    members,
+    pin,
+    notes,
   };
 }

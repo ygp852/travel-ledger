@@ -14,6 +14,7 @@ import {
   CreateSettlementSchema,
   ExpenseMutationSchema,
   ParseRequestSchema,
+  ParseRoomSetupSchema,
   UpdateExpenseSchema,
   UpdateSettingsSchema,
   VerifyPinSchema,
@@ -45,13 +46,16 @@ import {
   LlmUnavailableError,
   clearStoredAiConfig,
   createDeepSeekCaller,
+  createRoomSetupLlmCaller,
   getPublicAiConfig,
   normalizeParsedDraft,
+  normalizeParsedRoomSetup,
   probeLlmConnection,
   readStoredAiConfig,
   resolveEffectiveAiConfig,
   saveStoredAiConfig,
   type RawLlmCaller,
+  type RawRoomSetupCaller,
 } from './llm.js';
 
 interface RoomRow {
@@ -128,6 +132,7 @@ export interface AppInstance {
 export interface CreateAppOptions {
   config?: Partial<ServerConfig>;
   llmCaller?: RawLlmCaller;
+  roomSetupCaller?: RawRoomSetupCaller;
   fxFetcher?: FxUpstreamFetcher;
   serveDist?: boolean;
 }
@@ -182,6 +187,7 @@ export function createApp(options: CreateAppOptions = {}): AppInstance {
   const { sqlite } = db;
   const fxService = new FxService(sqlite, options.fxFetcher, config.forceFxFallback);
   const llmCaller = options.llmCaller ?? createDeepSeekCaller(config, sqlite);
+  const roomSetupCaller = options.roomSetupCaller ?? createRoomSetupLlmCaller(config, sqlite);
   const rateLimiter = new PinRateLimiter(5, 60_000);
 
   const app = new Hono();
@@ -497,6 +503,38 @@ export function createApp(options: CreateAppOptions = {}): AppInstance {
 
     const created = getRoomRow(roomId)!;
     return c.json({ room: buildRoomMeta(created) }, 201);
+  });
+
+  // ==================== AI ROOM SETUP PARSE ====================
+  app.post('/api/rooms/parse-setup', async (c) => {
+    let body: unknown;
+    try {
+      body = await c.req.json();
+    } catch {
+      return c.json({ error: '请求体 JSON 格式错误' }, 400);
+    }
+    const parsed = ParseRoomSetupSchema.safeParse(body);
+    if (!parsed.success) {
+      return c.json({ error: parsed.error.issues[0]?.message ?? '输入内容无效' }, 400);
+    }
+
+    const ctx = {
+      text: parsed.data.text,
+      defaultSelfName: parsed.data.defaultSelfName,
+    };
+
+    try {
+      const raw = await roomSetupCaller(ctx);
+      const setup = normalizeParsedRoomSetup(raw, ctx);
+      return c.json({ setup });
+    } catch (err) {
+      const msg =
+        err instanceof LlmUnavailableError
+          ? err.message
+          : 'AI 解析失败或超时，请稍后重试或手动填写';
+      console.error('[llm] room-setup parse degraded:', err instanceof Error ? err.message : err);
+      return c.json({ error: msg, fallbackManual: true }, 503);
+    }
   });
 
   app.get('/api/rooms/:token/meta', async (c) => {
@@ -1159,13 +1197,18 @@ export function createApp(options: CreateAppOptions = {}): AppInstance {
         '.jpg': 'image/jpeg',
         '.ico': 'image/x-icon',
         '.json': 'application/json; charset=utf-8',
+        '.webmanifest': 'application/manifest+json; charset=utf-8',
         '.woff2': 'font/woff2',
       };
-      app.get('/assets/*', (c) => {
-        const rel = c.req.path.replace(/^\/+/, '');
-        const resolved = path.resolve(distDir, rel);
-        if (!resolved.startsWith(distDir + path.sep) || !fs.existsSync(resolved)) {
-          return c.text('Not Found', 404);
+      const serveStaticFile = (relPath: string, cacheControl: string) => {
+        const cleanRel = relPath.replace(/^\/+/, '');
+        const resolved = path.resolve(distDir, cleanRel);
+        if (
+          !resolved.startsWith(distDir + path.sep) ||
+          !fs.existsSync(resolved) ||
+          fs.statSync(resolved).isDirectory()
+        ) {
+          return null;
         }
         const ext = path.extname(resolved).toLowerCase();
         const contentType = mimeByExt[ext] ?? 'application/octet-stream';
@@ -1174,16 +1217,31 @@ export function createApp(options: CreateAppOptions = {}): AppInstance {
           status: 200,
           headers: {
             'content-type': contentType,
-            'cache-control': 'public, max-age=31536000, immutable',
+            'cache-control': cacheControl,
           },
         });
+      };
+
+      app.get('/assets/*', (c) => {
+        const res = serveStaticFile(c.req.path, 'public, max-age=31536000, immutable');
+        return res ?? c.text('Not Found', 404);
       });
       app.get('*', (c) => {
         if (c.req.path.startsWith('/api/')) {
           return c.json({ error: '接口不存在' }, 404);
         }
+        // Serve real root static assets (favicon.png, apple-touch-icon.png, icon-*.png, manifest.webmanifest)
+        const staticRes = serveStaticFile(c.req.path, 'public, max-age=3600');
+        if (staticRes) return staticRes;
+
         const html = fs.readFileSync(path.join(distDir, 'index.html'), 'utf-8');
-        return c.html(html);
+        return new Response(html, {
+          status: 200,
+          headers: {
+            'content-type': 'text/html; charset=utf-8',
+            'cache-control': 'no-cache',
+          },
+        });
       });
     }
   }

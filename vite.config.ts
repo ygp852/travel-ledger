@@ -21,6 +21,7 @@ export default defineConfig({
     },
   },
   build: {
+    target: ['es2020', 'chrome87'],
     outDir: 'dist',
     emptyOutDir: true,
   },
