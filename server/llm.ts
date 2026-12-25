@@ -340,7 +340,7 @@ export function createDeepSeekCaller(
           model: config.llmModel,
         };
     if (!eff.apiKey) {
-      throw new LlmUnavailableError('尚未配置大模型 API Key，点右侧「配置 AI」填入或转手动记账');
+      throw new LlmUnavailableError('尚未配置大模型 API Key，请联系房主在首页「管理」中配置或转手动记账');
     }
     const client = new OpenAI({
       apiKey: eff.apiKey,
@@ -598,7 +598,7 @@ export function createRoomSetupLlmCaller(
           model: envConfig.llmModel,
         };
     if (!eff.apiKey) {
-      throw new LlmUnavailableError('尚未配置大模型 API Key，点右上角「配置 AI」填入即可使用一句话建账本');
+      throw new LlmUnavailableError('尚未配置大模型 API Key，房主可在右上角「管理」中配置');
     }
 
     const client = new OpenAI({
@@ -657,11 +657,11 @@ export function normalizeParsedRoomSetup(
   }
   const commonCurrencies = Array.from(commonSet);
 
-  // Deduplicate members & aliases strictly so CreateRoom validation always passes
+  // Deduplicate members & aliases strictly so CreateRoom validation always passes (<= 16 chars per schema)
   const usedLabels = new Set<string>();
   const members: Array<{ name: string; aliases: string[] }> = [];
   for (const m of raw.members ?? []) {
-    const cleanName = m.name.trim().slice(0, 20);
+    const cleanName = m.name.trim().slice(0, 16);
     if (!cleanName) continue;
     const lowerName = cleanName.toLowerCase();
     if (usedLabels.has(lowerName)) continue;
@@ -669,7 +669,7 @@ export function normalizeParsedRoomSetup(
 
     const cleanAliases: string[] = [];
     for (const a of m.aliases ?? []) {
-      const ca = a.trim().slice(0, 20);
+      const ca = a.trim().slice(0, 16);
       if (!ca) continue;
       const lowerA = ca.toLowerCase();
       if (usedLabels.has(lowerA)) continue;
@@ -683,7 +683,7 @@ export function normalizeParsedRoomSetup(
 
   const notes: string[] = [];
   if (members.length === 0) {
-    members.push({ name: ctx.defaultSelfName, aliases: [] }, { name: '', aliases: [] });
+    members.push({ name: ctx.defaultSelfName.slice(0, 16), aliases: [] }, { name: '', aliases: [] });
     notes.push('未识别到同行朋友姓名，请手动补充至少 1 位同行成员');
   } else if (members.length === 1) {
     members.push({ name: '', aliases: [] });
@@ -693,7 +693,7 @@ export function normalizeParsedRoomSetup(
   const pinDigits = (raw.pin ?? '').replace(/\D/g, '');
   const pin = pinDigits.length === 4 ? pinDigits : '';
 
-  const name = (raw.name?.trim() || ctx.text.trim().slice(0, 18)).slice(0, 40);
+  const name = (raw.name?.trim() || ctx.text.trim().slice(0, 18)).slice(0, 30);
 
   return {
     rawText: ctx.text,

@@ -296,7 +296,7 @@ test.describe('Travel Ledger L1 + L2 Real Browser E2E & Visual Evidence', () => 
     await expect(page.getByTestId('transfer-count')).toHaveText('3 笔');
 
     // ==================== FLOW-06: 行程设置（新增成员、自定义汇率不追溯历史） ====================
-    await page.getByRole('button', { name: '账本' }).click();
+    await page.getByRole('button', { name: '账本', exact: true }).click();
     await page.getByLabel('行程设置').click();
     const settingsDialog = page.getByRole('dialog', { name: '行程设置' });
     await expect(settingsDialog).toBeVisible();
@@ -386,6 +386,15 @@ test.describe('Travel Ledger L1 + L2 Real Browser E2E & Visual Evidence', () => 
     // Assert zero console errors, zero 5xx errors, and zero horizontal overflow
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
     expect(overflow).toBe(false);
+
+    // Verify back to Home shows ONLY this device's room, and Admin button opens cleanly
+    await page.getByLabel('返回首页切换账本').click();
+    await expect(page.getByRole('heading', { name: '老杨旅行记账' })).toBeVisible();
+    await expect(page.getByText('东京红叶四人行')).toBeVisible();
+    await page.getByLabel('房主管理与云端找回').click();
+    await expect(page.getByRole('dialog', { name: '房主管理' })).toBeVisible();
+    await page.getByLabel('关闭房主管理').click();
+
     expect(consoleErrors).toEqual([]);
     expect(serverErrors).toEqual([]);
 

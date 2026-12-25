@@ -1,22 +1,25 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { BUILTIN_CURRENCIES } from '@shared/currencies';
+import { BUILTIN_CURRENCIES, getCurrencyInfo } from '@shared/currencies';
+import type { RoomSummaryDTO } from '@shared/schema';
 import {
   CheckCircle2,
   ChevronRight,
-  KeyRound,
   Loader2,
   Lock,
   Plus,
+  ShieldCheck,
   Sparkles,
   Trash2,
+  X,
 } from 'lucide-react';
-import type { RoomSummaryDTO } from '@shared/schema';
 import laoyangAvatar from '../assets/avatar-laoyang.jpg';
+import { AdminModal } from '../components/AdminModal';
 import { AiConfigModal } from '../components/AiConfigModal';
 import { VoiceTextarea } from '../components/VoiceTextarea';
 import { ApiError, api } from '../lib/api';
 import {
   loadRecentRooms,
+  removeRecentRoom,
   saveActorMemberId,
   upsertRecentRoom,
 } from '../lib/drafts';
@@ -39,8 +42,9 @@ export function HomeCreatePage({ onRoomCreated, onOpenRoom }: HomeCreatePageProp
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [aiModalOpen, setAiModalOpen] = useState(false);
+  const [adminModalOpen, setAdminModalOpen] = useState(false);
   const [aiConfigured, setAiConfigured] = useState(false);
-  const [aiConfigLoaded, setAiConfigLoaded] = useState(false);
+  const [showAllCurrencies, setShowAllCurrencies] = useState(false);
   const [roomsList, setRoomsList] = useState<RoomSummaryDTO[]>(() =>
     loadRecentRooms().map((r) => ({
       id: r.id,
@@ -62,79 +66,132 @@ export function HomeCreatePage({ onRoomCreated, onOpenRoom }: HomeCreatePageProp
   } | null>(null);
   const [aiParseError, setAiParseError] = useState<string | null>(null);
 
+  const mergeRecoveredRooms = useCallback((cloudRooms: RoomSummaryDTO[]) => {
+    // Upsert newest cloud rooms into localStorage (oldest first so newest sits at top)
+    const reversed = [...cloudRooms].reverse();
+    for (const r of reversed) {
+      upsertRecentRoom({
+        id: r.id,
+        name: r.name,
+        baseCurrency: r.baseCurrency,
+        defaultCurrency: r.defaultCurrency,
+        memberCount: r.memberCount,
+        hasPin: r.hasPin,
+      });
+    }
+    setRoomsList(
+      loadRecentRooms().map((r) => ({
+        id: r.id,
+        name: r.name,
+        baseCurrency: r.baseCurrency,
+        defaultCurrency: r.defaultCurrency,
+        memberCount: r.memberCount,
+        hasPin: r.hasPin,
+        createdAt: r.lastVisitedAt,
+      })),
+    );
+  }, []);
+
   useEffect(() => {
-    const refreshHome = () => {
+    const refreshHome = async () => {
       void api
         .getAiConfig()
         .then((res) => setAiConfigured(res.config.configured))
-        .catch(() => {})
-        .finally(() => setAiConfigLoaded(true));
+        .catch(() => {});
+
+      const local = loadRecentRooms();
+      if (local.length > 0) {
+        void api
+          .getRoomSummaries(local.map((r) => r.id))
+          .then((res) => {
+            // Sync live room names/counts for rooms this device already holds
+            const validIds = new Set(res.rooms.map((r) => r.id));
+            for (const old of local) {
+              if (!validIds.has(old.id)) removeRecentRoom(old.id);
+            }
+            setRoomsList(res.rooms);
+          })
+          .catch(() => {});
+      }
+
+      // If this device already has an active owner admin session, silently keep cloud trips synced too
       void api
-        .listRooms()
-        .then((res) => setRoomsList(res.rooms))
+        .getAdminStatus()
+        .then(async (st) => {
+          if (st.configured && st.authenticated) {
+            const { rooms } = await api.getAdminRooms();
+            mergeRecoveredRooms(rooms);
+          }
+        })
         .catch(() => {});
     };
-    refreshHome();
+    void refreshHome();
     const onVisible = () => {
-      if (document.visibilityState === 'visible') refreshHome();
+      if (document.visibilityState === 'visible') void refreshHome();
     };
     document.addEventListener('visibilitychange', onVisible);
     return () => document.removeEventListener('visibilitychange', onVisible);
-  }, []);
+  }, [mergeRecoveredRooms]);
 
-  const topForeign = BUILTIN_CURRENCIES.filter((c) => c.code !== baseCurrency).slice(0, 8);
-  const extraSelectedForeign = BUILTIN_CURRENCIES.filter(
+  const allForeign = BUILTIN_CURRENCIES.filter((c) => c.code !== baseCurrency);
+  const topForeign = allForeign.slice(0, 8);
+  const extraSelectedForeign = allForeign.filter(
     (c) =>
-      c.code !== baseCurrency &&
-      commonCurrencies.includes(c.code) &&
-      !topForeign.some((t) => t.code === c.code),
+      commonCurrencies.includes(c.code) && !topForeign.some((t) => t.code === c.code),
   );
-  const foreignChoices = [...topForeign, ...extraSelectedForeign];
+  const foreignChoices = showAllCurrencies
+    ? allForeign
+    : [...topForeign, ...extraSelectedForeign];
 
-  const handleAiFillSetup = useCallback(async (overrideText?: string) => {
-    const raw = (overrideText ?? aiInputRef.current?.value ?? aiPromptText).trim();
-    if (!raw) {
-      setAiParseError('先说一句这次去哪玩、和谁一起，再点 AI 自动填入');
-      return;
-    }
-    setAutoFillCancelTick((n) => n + 1);
-    setAiParsing(true);
-    setAiParseError(null);
-    setAiFillNotice(null);
-    setErrorMsg(null);
-    try {
-      const { setup } = await api.parseRoomSetup({
-        text: raw,
-        defaultSelfName: '老杨',
-      });
-      setName(setup.name);
-      setBaseCurrency(setup.baseCurrency);
-      setCommonCurrencies(setup.commonCurrencies);
-      setDefaultCurrency(setup.defaultCurrency);
-      setMembers(
-        setup.members.map((m) => ({
-          name: m.name,
-          aliasesText: m.aliases.join('、'),
-        })),
-      );
-      setPin(setup.pin);
-      const validMemberCount = setup.members.filter((m) => m.name.trim()).length;
-      const currencyText =
-        setup.commonCurrencies.length > 0
-          ? `${setup.defaultCurrency} 等 ${setup.commonCurrencies.length} 种外币`
-          : `${setup.baseCurrency} 人民币`;
-      setAiFillNotice({
-        summary: `已自动填好「${setup.name}」（${currencyText} · ${validMemberCount} 位成员），核对无误点最下方创建即可`,
-        notes: setup.notes,
-      });
-    } catch (err) {
-      setAiParseError(
-        err instanceof ApiError ? err.message : 'AI 解析失败，请稍后重试或直接手动填写',
-      );
-    } finally {
-      setAiParsing(false);
-    }
-  }, [aiPromptText]);
+  const handleAiFillSetup = useCallback(
+    async (overrideText?: string) => {
+      if (aiParsing) return;
+      const raw = (overrideText ?? aiInputRef.current?.value ?? aiPromptText).trim();
+      if (!raw) {
+        setAiParseError('先说一句这次去哪玩、和谁一起，再点 AI 自动填入');
+        return;
+      }
+      setAutoFillCancelTick((n) => n + 1);
+      setAiParsing(true);
+      setAiParseError(null);
+      setAiFillNotice(null);
+      setErrorMsg(null);
+      try {
+        const { setup } = await api.parseRoomSetup({
+          text: raw,
+          defaultSelfName: '老杨',
+        });
+        setName(setup.name);
+        setBaseCurrency(setup.baseCurrency);
+        setCommonCurrencies(setup.commonCurrencies);
+        setDefaultCurrency(setup.defaultCurrency);
+        setMembers(
+          setup.members.map((m) => ({
+            name: m.name,
+            aliasesText: m.aliases.join('、'),
+          })),
+        );
+        setPin(setup.pin);
+        const validMemberCount = setup.members.filter((m) => m.name.trim()).length;
+        const baseName = getCurrencyInfo(setup.baseCurrency)?.name ?? setup.baseCurrency;
+        const currencyText =
+          setup.commonCurrencies.length > 0
+            ? `${setup.defaultCurrency} 等 ${setup.commonCurrencies.length} 种外币`
+            : `${setup.baseCurrency} ${baseName}`;
+        setAiFillNotice({
+          summary: `已自动填好「${setup.name}」（${currencyText} · ${validMemberCount} 位成员），核对无误点最下方创建即可`,
+          notes: setup.notes,
+        });
+      } catch (err) {
+        setAiParseError(
+          err instanceof ApiError ? err.message : 'AI 解析失败，请稍后重试或直接手动填写',
+        );
+      } finally {
+        setAiParsing(false);
+      }
+    },
+    [aiParsing, aiPromptText],
+  );
 
   const toggleForeign = (code: string) => {
     setCommonCurrencies((prev) => {
@@ -240,16 +297,15 @@ export function HomeCreatePage({ onRoomCreated, onOpenRoom }: HomeCreatePageProp
           </p>
         </div>
         <div className="flex shrink-0 flex-col items-end gap-1.5">
-          {aiConfigLoaded && !aiConfigured && (
-            <button
-              type="button"
-              onClick={() => setAiModalOpen(true)}
-              className="pressable inline-flex items-center gap-1 rounded-full border border-[var(--warn-border)] bg-[var(--warn-soft)] px-3 py-1.5 text-[12px] font-bold text-[var(--warn)]"
-            >
-              <KeyRound className="h-3.5 w-3.5" />
-              配置 AI
-            </button>
-          )}
+          <button
+            type="button"
+            onClick={() => setAdminModalOpen(true)}
+            aria-label="房主管理与云端找回"
+            className="pressable inline-flex items-center gap-1 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-1.5 text-[12px] font-bold text-[var(--ink-secondary)] shadow-2xs"
+          >
+            <ShieldCheck className="h-3.5 w-3.5 text-[var(--accent)]" />
+            管理
+          </button>
           <button
             type="button"
             onClick={fillExample}
@@ -260,7 +316,7 @@ export function HomeCreatePage({ onRoomCreated, onOpenRoom }: HomeCreatePageProp
         </div>
       </div>
 
-      {/* Server-Backed Trips Ledger List */}
+      {/* Privacy-Safe Local + Owner-Synced Trips List */}
       {roomsList.length > 0 && (
         <section
           aria-label="我的旅行账本"
@@ -271,33 +327,58 @@ export function HomeCreatePage({ onRoomCreated, onOpenRoom }: HomeCreatePageProp
               我的旅行账本（{roomsList.length}）
             </h2>
             <span className="text-[11.5px] font-semibold text-[var(--ink-muted)]">
-              云端同步 · 点一下进入
+              点一下进入
             </span>
           </div>
           <div className="space-y-2">
             {roomsList.map((r) => (
-              <button
+              <div
                 key={r.id}
-                type="button"
-                onClick={() => onOpenRoom(r.id)}
-                className="pressable flex w-full items-center justify-between gap-2 rounded-[12px] border border-[var(--border-subtle)] bg-[var(--bg-inset)] px-3.5 py-2.5 text-left"
+                className="flex items-center gap-1 rounded-[12px] border border-[var(--border-subtle)] bg-[var(--bg-inset)] p-1"
               >
-                <div className="min-w-0">
-                  <div className="flex items-center gap-1.5">
-                    <span className="truncate text-[14.5px] font-extrabold text-[var(--ink-primary)]">
-                      {r.name}
-                    </span>
-                    {r.hasPin && (
-                      <Lock className="h-3.5 w-3.5 shrink-0 text-[var(--ink-muted)]" />
-                    )}
+                <button
+                  type="button"
+                  onClick={() => onOpenRoom(r.id)}
+                  className="pressable flex min-w-0 flex-1 items-center justify-between gap-2 rounded-[10px] px-2.5 py-2 text-left"
+                >
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-1.5">
+                      <span className="truncate text-[14.5px] font-extrabold text-[var(--ink-primary)]">
+                        {r.name}
+                      </span>
+                      {r.hasPin && (
+                        <Lock className="h-3.5 w-3.5 shrink-0 text-[var(--ink-muted)]" />
+                      )}
+                    </div>
+                    <div className="mt-0.5 text-[11.5px] font-semibold text-[var(--ink-muted)]">
+                      {r.memberCount} 人 · 默认 {r.defaultCurrency}
+                      {r.createdAt ? ` · ${r.createdAt.slice(5, 10)}` : ''}
+                    </div>
                   </div>
-                  <div className="mt-0.5 text-[11.5px] font-semibold text-[var(--ink-muted)]">
-                    {r.memberCount} 人 · 默认 {r.defaultCurrency}
-                    {r.createdAt ? ` · ${r.createdAt.slice(5, 10)}` : ''}
-                  </div>
-                </div>
-                <ChevronRight className="h-4 w-4 shrink-0 text-[var(--accent)]" />
-              </button>
+                  <ChevronRight className="h-4 w-4 shrink-0 text-[var(--accent)]" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const updated = removeRecentRoom(r.id);
+                    setRoomsList(
+                      updated.map((item) => ({
+                        id: item.id,
+                        name: item.name,
+                        baseCurrency: item.baseCurrency,
+                        defaultCurrency: item.defaultCurrency,
+                        memberCount: item.memberCount,
+                        hasPin: item.hasPin,
+                        createdAt: item.lastVisitedAt,
+                      })),
+                    );
+                  }}
+                  aria-label={`从本机列表移除 ${r.name}`}
+                  className="pressable rounded-[8px] p-2 text-[var(--ink-muted)] hover:text-[var(--negative)]"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              </div>
             ))}
           </div>
         </section>
@@ -317,6 +398,7 @@ export function HomeCreatePage({ onRoomCreated, onOpenRoom }: HomeCreatePageProp
           inputRef={aiInputRef}
           rows={2}
           maxHeightPx={128}
+          disabled={aiParsing}
           value={aiPromptText}
           onValueChange={(next) => {
             setAiPromptText(next);
@@ -325,13 +407,13 @@ export function HomeCreatePage({ onRoomCreated, onOpenRoom }: HomeCreatePageProp
           onSubmitText={(text) => {
             void handleAiFillSetup(text);
           }}
-          autoSubmitEnabled={aiConfigured && !aiParsing}
-          autoSubmitDelayMs={1800}
-          minAutoSubmitLength={5}
+          autoSubmitEnabled={aiConfigured && !aiParsing && !name.trim()}
+          autoSubmitDelayMs={2600}
+          minAutoSubmitLength={10}
           cancelSignal={autoFillCancelTick}
           ariaLabel="一句话 AI 建账本输入框"
           placeholder="直接用语音说去哪、和谁一起，说完自动帮你填好"
-          className="w-full resize-none rounded-[var(--radius-inner)] border border-[var(--border-subtle)] bg-[var(--bg-inset)] px-3 py-2.5 text-[14px] leading-relaxed text-[var(--ink-primary)] outline-none placeholder:text-[var(--ink-muted)] focus:border-[var(--accent)] focus:bg-[var(--bg-surface)]"
+          className="w-full resize-none rounded-[var(--radius-inner)] border border-[var(--border-subtle)] bg-[var(--bg-inset)] px-3 py-2.5 text-[14px] leading-relaxed text-[var(--ink-primary)] outline-none placeholder:text-[var(--ink-muted)] focus:border-[var(--accent)] focus:bg-[var(--bg-surface)] disabled:opacity-60"
         />
 
         <div className="mt-2 flex flex-wrap items-center gap-1.5">
@@ -360,7 +442,7 @@ export function HomeCreatePage({ onRoomCreated, onOpenRoom }: HomeCreatePageProp
             {!aiConfigured && (
               <button
                 type="button"
-                onClick={() => setAiModalOpen(true)}
+                onClick={() => setAdminModalOpen(true)}
                 className="pressable shrink-0 rounded-full bg-[var(--accent-solid)] px-2.5 py-1 text-[11.5px] font-bold text-[var(--accent-on)]"
               >
                 去配置 AI
@@ -480,8 +562,19 @@ export function HomeCreatePage({ onRoomCreated, onOpenRoom }: HomeCreatePageProp
         </div>
 
         <div>
-          <div className="mb-1.5 text-[12.5px] font-bold text-[var(--ink-secondary)]">
-            常用外币（可多选）
+          <div className="mb-1.5 flex items-center justify-between">
+            <span className="text-[12.5px] font-bold text-[var(--ink-secondary)]">
+              常用外币（可多选）
+            </span>
+            {allForeign.length > topForeign.length && (
+              <button
+                type="button"
+                onClick={() => setShowAllCurrencies((v) => !v)}
+                className="text-[12px] font-bold text-[var(--accent)]"
+              >
+                {showAllCurrencies ? '收起' : `更多币种（共 ${allForeign.length} 种）`}
+              </button>
+            )}
           </div>
           <div className="flex flex-wrap gap-1.5">
             {foreignChoices.map((c) => {
@@ -586,6 +679,17 @@ export function HomeCreatePage({ onRoomCreated, onOpenRoom }: HomeCreatePageProp
           {submitting ? '正在创建…' : '创建并进入旅行账本'}
         </button>
       </form>
+
+      {adminModalOpen && (
+        <AdminModal
+          onClose={() => setAdminModalOpen(false)}
+          onRecoveredRooms={mergeRecoveredRooms}
+          onOpenAiConfig={() => {
+            setAdminModalOpen(false);
+            setAiModalOpen(true);
+          }}
+        />
+      )}
 
       {aiModalOpen && (
         <AiConfigModal

@@ -146,7 +146,7 @@ export function AiConfigModal({ onClose, onStatusChange }: AiConfigModalProps) {
       aria-label="配置 AI 拆账模型"
     >
       <div
-        className="w-full max-w-[430px] max-h-[88dvh] overflow-y-auto rounded-t-[24px] bg-[var(--bg-surface)] px-5 pb-6 pt-3 shadow-[var(--shadow-sheet)]"
+        className="w-full max-w-[430px] max-h-[88dvh] overflow-y-auto rounded-t-[24px] bg-[var(--bg-surface)] px-5 pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-3 shadow-[var(--shadow-sheet)]"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="mx-auto mb-3 h-1 w-9 rounded-full bg-[var(--border-strong)]" />

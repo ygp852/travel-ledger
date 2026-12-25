@@ -63,6 +63,44 @@ export async function verifyRoomSession(
 }
 
 export const ROOM_COOKIE_NAME = 'tl_room_session';
+export const ADMIN_COOKIE_NAME = 'tl_admin_session';
+
+export interface AdminSessionPayload {
+  role: 'admin';
+  version: number;
+}
+
+export async function signAdminSession(secret: string, version: number): Promise<string> {
+  const key = new TextEncoder().encode(secret);
+  return new SignJWT({ role: 'admin', version })
+    .setProtectedHeader({ alg: 'HS256' })
+    .setIssuedAt()
+    .setExpirationTime('30d')
+    .sign(key);
+}
+
+export async function verifyAdminSession(
+  secret: string,
+  jwt: string,
+): Promise<AdminSessionPayload | null> {
+  try {
+    const key = new TextEncoder().encode(secret);
+    const { payload } = await jwtVerify(jwt, key, { algorithms: ['HS256'] });
+    if (payload.role === 'admin' && typeof payload.version === 'number') {
+      return { role: 'admin', version: payload.version };
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+export function verifyPlainSecret(input: string, expected: string): boolean {
+  const a = Buffer.from(input, 'utf8');
+  const b = Buffer.from(expected, 'utf8');
+  if (a.length !== b.length) return false;
+  return crypto.timingSafeEqual(a, b);
+}
 
 interface RateLimitEntry {
   failures: number;

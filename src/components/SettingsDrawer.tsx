@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { BUILTIN_CURRENCIES } from '@shared/currencies';
 import type { RoomMetaDTO } from '@shared/schema';
-import { Copy, KeyRound, Plus, Trash2, X } from 'lucide-react';
+import { Copy, Plus, Trash2, X } from 'lucide-react';
 
 interface SettingsDrawerProps {
   room: RoomMetaDTO;
@@ -10,7 +10,6 @@ interface SettingsDrawerProps {
   onClose: () => void;
   onSave: (payload: Record<string, unknown>) => void;
   onCopyLink: () => void;
-  onOpenAiConfig: () => void;
 }
 
 export function SettingsDrawer({
@@ -20,7 +19,6 @@ export function SettingsDrawer({
   onClose,
   onSave,
   onCopyLink,
-  onOpenAiConfig,
 }: SettingsDrawerProps) {
   const [name, setName] = useState(room.name);
   const [defaultCurrency, setDefaultCurrency] = useState(room.defaultCurrency);
@@ -41,12 +39,17 @@ export function SettingsDrawer({
   });
   const [pinMode, setPinMode] = useState<'keep' | 'set' | 'disable'>('keep');
   const [newPin, setNewPin] = useState('');
+  const [showAllCurrencies, setShowAllCurrencies] = useState(false);
 
   const toggleCommonCurrency = (code: string) => {
     if (code === room.baseCurrency) return;
-    setCommonCurrencies((prev) =>
-      prev.includes(code) ? prev.filter((c) => c !== code) : [...prev, code],
-    );
+    setCommonCurrencies((prev) => {
+      const next = prev.includes(code) ? prev.filter((c) => c !== code) : [...prev, code];
+      if (!next.includes(defaultCurrency) && defaultCurrency !== room.baseCurrency) {
+        setDefaultCurrency(next[0] ?? room.baseCurrency);
+      }
+      return next;
+    });
   };
 
   const handleSave = () => {
@@ -102,7 +105,7 @@ export function SettingsDrawer({
       aria-label="行程设置"
     >
       <div
-        className="w-full max-w-[430px] max-h-[88dvh] overflow-y-auto rounded-t-[24px] bg-[var(--bg-surface)] px-5 pb-6 pt-3 shadow-[var(--shadow-sheet)]"
+        className="w-full max-w-[430px] max-h-[88dvh] overflow-y-auto rounded-t-[24px] bg-[var(--bg-surface)] px-5 pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-3 shadow-[var(--shadow-sheet)]"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="mx-auto mb-3 h-1 w-9 rounded-full bg-[var(--border-strong)]" />
@@ -126,28 +129,14 @@ export function SettingsDrawer({
         )}
 
         <div className="space-y-4">
-          <div className="grid grid-cols-2 gap-2">
-            <button
-              type="button"
-              onClick={onCopyLink}
-              className="pressable inline-flex items-center justify-center gap-1.5 rounded-[12px] border border-[var(--accent-border)] bg-[var(--accent-soft)] py-2.5 text-[13px] font-bold text-[var(--accent)]"
-            >
-              <Copy className="h-4 w-4" />
-              复制房间链接
-            </button>
-            <button
-              type="button"
-              onClick={onOpenAiConfig}
-              className={`pressable inline-flex items-center justify-center gap-1.5 rounded-[12px] border py-2.5 text-[13px] font-bold ${
-                room.llmConfigured
-                  ? 'border-[var(--positive)]/30 bg-[var(--positive-soft)] text-[var(--positive)]'
-                  : 'border-[var(--warn-border)] bg-[var(--warn-soft)] text-[var(--warn)]'
-              }`}
-            >
-              <KeyRound className="h-4 w-4" />
-              {room.llmConfigured ? 'AI 模型已就绪' : '配置 AI Key'}
-            </button>
-          </div>
+          <button
+            type="button"
+            onClick={onCopyLink}
+            className="pressable inline-flex w-full items-center justify-center gap-1.5 rounded-[12px] border border-[var(--accent-border)] bg-[var(--accent-soft)] py-2.5 text-[13px] font-bold text-[var(--accent)]"
+          >
+            <Copy className="h-4 w-4" />
+            复制房间链接发到微信群
+          </button>
 
           <div>
             <label className="mb-1.5 block text-[12px] font-bold text-[var(--ink-secondary)]">
@@ -236,8 +225,30 @@ export function SettingsDrawer({
               ))}
             </select>
 
-            <div className="mt-2.5 flex flex-wrap gap-1.5">
-              {foreignOptions.slice(0, 10).map((c) => {
+            <div className="mt-2.5 flex items-center justify-between">
+              <span className="text-[11.5px] font-semibold text-[var(--ink-muted)]">
+                常用外币（点击勾选或取消）
+              </span>
+              {foreignOptions.length > 8 && (
+                <button
+                  type="button"
+                  onClick={() => setShowAllCurrencies((v) => !v)}
+                  className="text-[11.5px] font-bold text-[var(--accent)]"
+                >
+                  {showAllCurrencies ? '收起' : `更多币种（共 ${foreignOptions.length} 种）`}
+                </button>
+              )}
+            </div>
+            <div className="mt-1.5 flex flex-wrap gap-1.5">
+              {(showAllCurrencies
+                ? foreignOptions
+                : [
+                    ...foreignOptions.slice(0, 8),
+                    ...foreignOptions
+                      .slice(8)
+                      .filter((c) => commonCurrencies.includes(c.code)),
+                  ]
+              ).map((c) => {
                 const active = commonCurrencies.includes(c.code);
                 return (
                   <button
@@ -271,6 +282,7 @@ export function SettingsDrawer({
                     </span>
                     <input
                       type="number"
+                      inputMode="decimal"
                       step="0.0001"
                       aria-label={`自定义 ${code} 汇率`}
                       value={customRatesText[code] ?? ''}

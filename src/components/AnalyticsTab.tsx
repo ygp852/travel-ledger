@@ -1,7 +1,8 @@
-import { useMemo, useState } from 'react';
-import { formatMinorAmount, minorToMajor } from '@shared/currencies';
+import { useEffect, useMemo, useState } from 'react';
+import { formatMinorAmount, getCurrencyDecimals, minorToMajor } from '@shared/currencies';
 import { computeAnalytics } from '@shared/ledger-math';
 import type { ExpenseDTO, MemberDTO, RoomMetaDTO } from '@shared/schema';
+import { RefreshCw } from 'lucide-react';
 import { Bar, BarChart, Cell, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis } from 'recharts';
 import { CATEGORY_COLOR_VAR, CATEGORY_HEX } from '../lib/format';
 
@@ -9,12 +10,27 @@ interface AnalyticsTabProps {
   room: RoomMetaDTO;
   expenses: ExpenseDTO[];
   actorMember: MemberDTO;
+  refreshing?: boolean;
+  onRefresh?: () => void;
 }
 
-export function AnalyticsTab({ room, expenses, actorMember }: AnalyticsTabProps) {
+export function AnalyticsTab({
+  room,
+  expenses,
+  actorMember,
+  refreshing = false,
+  onRefresh,
+}: AnalyticsTabProps) {
   const [view, setView] = useState<'personal' | 'team'>('personal');
   const [selectedMemberId, setSelectedMemberId] = useState(actorMember.id);
   const [includePersonalInTeam, setIncludePersonalInTeam] = useState(false);
+
+  // Sync viewed member whenever current actor identity changes
+  useEffect(() => {
+    setSelectedMemberId(actorMember.id);
+  }, [actorMember.id]);
+
+  const baseDecimals = getCurrencyDecimals(room.baseCurrency);
 
   const effectiveMemberId = room.members.some((m) => m.id === selectedMemberId)
     ? selectedMemberId
@@ -40,30 +56,42 @@ export function AnalyticsTab({ room, expenses, actorMember }: AnalyticsTabProps)
 
   return (
     <div className="space-y-3.5">
-      {/* Segmented View Switcher */}
-      <div className="grid grid-cols-2 rounded-[14px] bg-[var(--bg-subtle)] p-1">
-        <button
-          type="button"
-          onClick={() => setView('personal')}
-          className={`pressable rounded-[10px] py-2.5 text-[13.5px] font-bold ${
-            view === 'personal'
-              ? 'bg-[var(--bg-surface)] text-[var(--ink-primary)] shadow-xs'
-              : 'text-[var(--ink-secondary)]'
-          }`}
-        >
-          我个人实际花销
-        </button>
-        <button
-          type="button"
-          onClick={() => setView('team')}
-          className={`pressable rounded-[10px] py-2.5 text-[13.5px] font-bold ${
-            view === 'team'
-              ? 'bg-[var(--bg-surface)] text-[var(--ink-primary)] shadow-xs'
-              : 'text-[var(--ink-secondary)]'
-          }`}
-        >
-          全队共同花销
-        </button>
+      {/* Segmented View Switcher + Refresh */}
+      <div className="flex items-center gap-2">
+        <div className="grid flex-1 grid-cols-2 rounded-[14px] bg-[var(--bg-subtle)] p-1">
+          <button
+            type="button"
+            onClick={() => setView('personal')}
+            className={`pressable rounded-[10px] py-2.5 text-[13.5px] font-bold ${
+              view === 'personal'
+                ? 'bg-[var(--bg-surface)] text-[var(--ink-primary)] shadow-xs'
+                : 'text-[var(--ink-secondary)]'
+            }`}
+          >
+            我个人实际花销
+          </button>
+          <button
+            type="button"
+            onClick={() => setView('team')}
+            className={`pressable rounded-[10px] py-2.5 text-[13.5px] font-bold ${
+              view === 'team'
+                ? 'bg-[var(--bg-surface)] text-[var(--ink-primary)] shadow-xs'
+                : 'text-[var(--ink-secondary)]'
+            }`}
+          >
+            全队共同花销
+          </button>
+        </div>
+        {onRefresh && (
+          <button
+            type="button"
+            onClick={onRefresh}
+            aria-label="刷新分析数据"
+            className="pressable inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-[12px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--ink-secondary)] shadow-2xs"
+          >
+            <RefreshCw className={`h-4 w-4 ${refreshing ? 'animate-spin' : ''}`} />
+          </button>
+        )}
       </div>
 
       {/* Main Summary & Category Donut */}
@@ -136,7 +164,7 @@ export function AnalyticsTab({ room, expenses, actorMember }: AnalyticsTabProps)
                   ))}
                 </Pie>
                 <Tooltip
-                  formatter={(val) => `${Number(val).toFixed(2)} ${room.baseCurrency}`}
+                  formatter={(val) => `${Number(val).toFixed(baseDecimals)} ${room.baseCurrency}`}
                 />
               </PieChart>
             </div>
@@ -183,7 +211,10 @@ export function AnalyticsTab({ room, expenses, actorMember }: AnalyticsTabProps)
                 />
                 <Tooltip
                   cursor={{ fill: 'rgba(15, 45, 82, 0.06)' }}
-                  formatter={(val) => [`${Number(val).toFixed(2)} ${room.baseCurrency}`, '当日花销']}
+                  formatter={(val) => [
+                    `${Number(val).toFixed(baseDecimals)} ${room.baseCurrency}`,
+                    '当日花销',
+                  ]}
                 />
                 <Bar
                   dataKey="amount"

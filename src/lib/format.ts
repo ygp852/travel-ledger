@@ -74,9 +74,15 @@ export function buildWeChatSettlementText(snapshot: LedgerSnapshotDTO): string {
 
   lines.push('', '成员 AA 净额明细：');
   for (const b of snapshot.balances) {
-    lines.push(
-      `- ${b.memberName}：垫付 ${formatMinorAmount(b.paidMinor, base)}｜应摊 ${formatMinorAmount(b.owedMinor, base)}｜剩余净额 ${formatMinorAmount(b.netMinor, base, { signed: true })}`,
-    );
+    const parts = [
+      `垫付 ${formatMinorAmount(b.paidMinor, base)}`,
+      `应摊 ${formatMinorAmount(b.owedMinor, base)}`,
+    ];
+    if (b.sentRepayMinor > 0) parts.push(`已还 ${formatMinorAmount(b.sentRepayMinor, base)}`);
+    if (b.receivedRepayMinor > 0)
+      parts.push(`已收 ${formatMinorAmount(b.receivedRepayMinor, base)}`);
+    parts.push(`剩余净额 ${formatMinorAmount(b.netMinor, base, { signed: true })}`);
+    lines.push(`- ${b.memberName}：${parts.join('｜')}`);
   }
   return lines.join('\n');
 }

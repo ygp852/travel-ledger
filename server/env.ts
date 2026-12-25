@@ -11,6 +11,7 @@ export interface ServerConfig {
   llmTimeoutMs: number;
   aiDailyLimit: number;
   forceFxFallback: boolean;
+  adminPasscode: string;
 }
 
 let cachedFallbackSecret: string | null = null;
@@ -28,6 +29,7 @@ export function loadServerConfig(overrides?: Partial<ServerConfig>): ServerConfi
   const llmTimeoutMs = Number(process.env.LLM_TIMEOUT_MS ?? 15_000);
   const aiDailyLimit = Number(process.env.AI_DAILY_LIMIT ?? 300);
   const forceFxFallback = process.env.FORCE_FX_FALLBACK === '1';
+  const adminPasscode = (process.env.ADMIN_PASSCODE ?? '').trim();
 
   return {
     port: Number.isFinite(port) && port > 0 ? port : 3100,
@@ -39,6 +41,7 @@ export function loadServerConfig(overrides?: Partial<ServerConfig>): ServerConfi
     llmTimeoutMs: Number.isFinite(llmTimeoutMs) && llmTimeoutMs > 0 ? llmTimeoutMs : 15_000,
     aiDailyLimit: Number.isFinite(aiDailyLimit) && aiDailyLimit > 0 ? aiDailyLimit : 300,
     forceFxFallback,
+    adminPasscode,
     ...overrides,
   };
 }

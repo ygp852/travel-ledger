@@ -13,6 +13,7 @@ export class ApiError extends Error {
   status: number;
   code?: string;
   pinRequired?: boolean;
+  adminRequired?: boolean;
   fallbackManual?: boolean;
   retryAfterSeconds?: number;
   isNetworkOrTimeout: boolean;
@@ -22,6 +23,7 @@ export class ApiError extends Error {
     status: number,
     extra?: {
       pinRequired?: boolean;
+      adminRequired?: boolean;
       fallbackManual?: boolean;
       retryAfterSeconds?: number;
       isNetworkOrTimeout?: boolean;
@@ -31,6 +33,7 @@ export class ApiError extends Error {
     this.name = 'ApiError';
     this.status = status;
     this.pinRequired = extra?.pinRequired;
+    this.adminRequired = extra?.adminRequired;
     this.fallbackManual = extra?.fallbackManual;
     this.retryAfterSeconds = extra?.retryAfterSeconds;
     this.isNetworkOrTimeout = Boolean(extra?.isNetworkOrTimeout);
@@ -76,6 +79,7 @@ async function requestJson<T>(
         res.status,
         {
           pinRequired: data.pinRequired === true,
+          adminRequired: data.adminRequired === true,
           fallbackManual: data.fallbackManual === true,
           retryAfterSeconds:
             typeof data.retryAfterSeconds === 'number' ? data.retryAfterSeconds : undefined,
@@ -87,7 +91,7 @@ async function requestJson<T>(
     if (err instanceof ApiError) throw err;
     const isAbort = err instanceof DOMException && err.name === 'AbortError';
     throw new ApiError(
-      isAbort ? '网络请求超时，已暂存草稿待联网重发' : '网络连接中断，已暂存草稿待联网重发',
+      isAbort ? '网络请求超时，请检查网络后重试' : '网络连接中断，请检查网络后重试',
       0,
       { isNetworkOrTimeout: true },
     );
@@ -97,8 +101,50 @@ async function requestJson<T>(
 }
 
 export const api = {
-  listRooms() {
-    return requestJson<{ rooms: RoomSummaryDTO[] }>('/api/rooms');
+  getRoomSummaries(ids: string[]) {
+    return requestJson<{ rooms: RoomSummaryDTO[] }>('/api/rooms/summaries', {
+      method: 'POST',
+      body: JSON.stringify({ ids }),
+    });
+  },
+
+  getAdminStatus() {
+    return requestJson<{ configured: boolean; authenticated: boolean }>('/api/admin/status');
+  },
+
+  setupAdmin(passcode: string) {
+    return requestJson<{ ok: boolean; configured: boolean; authenticated: boolean }>(
+      '/api/admin/setup',
+      {
+        method: 'POST',
+        body: JSON.stringify({ passcode }),
+      },
+    );
+  },
+
+  loginAdmin(passcode: string) {
+    return requestJson<{ ok: boolean; configured: boolean; authenticated: boolean }>(
+      '/api/admin/login',
+      {
+        method: 'POST',
+        body: JSON.stringify({ passcode }),
+      },
+    );
+  },
+
+  changeAdminPasscode(passcode: string) {
+    return requestJson<{ ok: boolean }>('/api/admin/change-passcode', {
+      method: 'POST',
+      body: JSON.stringify({ passcode }),
+    });
+  },
+
+  logoutAdmin() {
+    return requestJson<{ ok: boolean }>('/api/admin/logout', { method: 'POST' });
+  },
+
+  getAdminRooms() {
+    return requestJson<{ rooms: RoomSummaryDTO[] }>('/api/admin/rooms');
   },
 
   createRoom(payload: {

@@ -1,7 +1,7 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { formatMinorAmount, majorToMinor } from '@shared/currencies';
 import type { LedgerSnapshotDTO, MemberDTO, SettlementDTO, SuggestedTransferDTO } from '@shared/schema';
-import { ArrowRight, CheckCircle2, Copy, Plus, Undo2 } from 'lucide-react';
+import { ArrowRight, CheckCircle2, Copy, Plus, RefreshCw, Undo2 } from 'lucide-react';
 import { generateClientRequestId } from '../lib/api';
 import { buildWeChatSettlementText } from '../lib/format';
 
@@ -9,6 +9,8 @@ interface SettlementTabProps {
   snapshot: LedgerSnapshotDTO;
   actorMember: MemberDTO;
   submitting: boolean;
+  refreshing?: boolean;
+  onRefresh?: () => void;
   onMarkSettled: (transfer: SuggestedTransferDTO, clientRequestId: string) => void;
   onCreatePartialSettlement: (payload: Record<string, unknown>) => void;
   onDeleteSettlement: (settlement: SettlementDTO) => void;
@@ -19,6 +21,8 @@ export function SettlementTab({
   snapshot,
   actorMember,
   submitting,
+  refreshing = false,
+  onRefresh,
   onMarkSettled,
   onCreatePartialSettlement,
   onDeleteSettlement,
@@ -33,6 +37,17 @@ export function SettlementTab({
   const [amountText, setAmountText] = useState('');
   const [note, setNote] = useState('');
   const [confirmUndoId, setConfirmUndoId] = useState<string | null>(null);
+
+  // Keep partial settlement dropdowns valid when switching identity or deleting members
+  useEffect(() => {
+    setFromId(actorMember.id);
+    setToId((prev) => {
+      const validPrev =
+        prev !== actorMember.id && room.members.some((m) => m.id === prev);
+      if (validPrev) return prev;
+      return room.members.find((m) => m.id !== actorMember.id)?.id ?? '';
+    });
+  }, [actorMember.id, room.members]);
 
   const memberName = (id: string) => room.members.find((m) => m.id === id)?.name ?? '已移除成员';
 
@@ -81,13 +96,25 @@ export function SettlementTab({
             </div>
             <div className="mt-1 text-[18px] font-extrabold tracking-tight">AA 抵扣清账单</div>
           </div>
-          <div className="tnum text-right">
-            <strong className="block text-[22px] leading-none" data-testid="transfer-count">
-              {transfers.length} 笔
-            </strong>
-            <span className="text-[11.5px] opacity-75">
-              {transfers.length === 0 ? '全员已结清' : '已合并抵扣'}
-            </span>
+          <div className="flex items-center gap-3">
+            <div className="tnum text-right">
+              <strong className="block text-[22px] leading-none" data-testid="transfer-count">
+                {transfers.length} 笔
+              </strong>
+              <span className="text-[11.5px] opacity-75">
+                {transfers.length === 0 ? '全员已结清' : '已合并抵扣'}
+              </span>
+            </div>
+            {onRefresh && (
+              <button
+                type="button"
+                onClick={onRefresh}
+                aria-label="刷新结算数据"
+                className="pressable inline-flex h-8 w-8 items-center justify-center rounded-full bg-white/15 text-white"
+              >
+                <RefreshCw className={`h-3.5 w-3.5 ${refreshing ? 'animate-spin' : ''}`} />
+              </button>
+            )}
           </div>
         </div>
 
@@ -241,6 +268,12 @@ export function SettlementTab({
                 <div className="tnum mt-0.5 text-[11.5px] text-[var(--ink-muted)]">
                   垫付 {formatMinorAmount(b.paidMinor, room.baseCurrency)} · 应摊{' '}
                   {formatMinorAmount(b.owedMinor, room.baseCurrency)}
+                  {b.sentRepayMinor > 0
+                    ? ` · 已还 ${formatMinorAmount(b.sentRepayMinor, room.baseCurrency)}`
+                    : ''}
+                  {b.receivedRepayMinor > 0
+                    ? ` · 已收 ${formatMinorAmount(b.receivedRepayMinor, room.baseCurrency)}`
+                    : ''}
                 </div>
               </div>
               <strong

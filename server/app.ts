@@ -30,13 +30,17 @@ import {
   type SplitMode,
 } from '../shared/schema.js';
 import {
+  ADMIN_COOKIE_NAME,
   PinRateLimiter,
   ROOM_COOKIE_NAME,
   generateEntityId,
   generateRoomToken,
   hashPin,
+  signAdminSession,
   signRoomSession,
+  verifyAdminSession,
   verifyPinHash,
+  verifyPlainSecret,
   verifyRoomSession,
 } from './auth.js';
 import { createDatabase, type DbContext } from './db.js';
@@ -354,6 +358,222 @@ export function createApp(options: CreateAppOptions = {}): AppInstance {
     return { room };
   };
 
+  // ==================== ADMIN AUTH HELPERS ====================
+  interface StoredAdminAuth {
+    hash: string;
+    version: number;
+  }
+
+  const readStoredAdminAuth = (): StoredAdminAuth | null => {
+    const row = sqlite
+      .prepare('SELECT value FROM system_settings WHERE key = ?')
+      .get('admin_auth') as { value: string } | undefined;
+    if (!row) return null;
+    try {
+      const parsed = JSON.parse(row.value) as Partial<StoredAdminAuth>;
+      if (typeof parsed.hash === 'string' && typeof parsed.version === 'number') {
+        return { hash: parsed.hash, version: parsed.version };
+      }
+    } catch {
+      return null;
+    }
+    return null;
+  };
+
+  const saveStoredAdminAuth = (auth: StoredAdminAuth): void => {
+    sqlite
+      .prepare(
+        `INSERT INTO system_settings (key, value, updated_at)
+         VALUES (?, ?, ?)
+         ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`,
+      )
+      .run('admin_auth', JSON.stringify(auth), new Date().toISOString());
+  };
+
+  const getAdminStatus = async (
+    c: Context,
+  ): Promise<{ configured: boolean; authenticated: boolean; version: number }> => {
+    const stored = readStoredAdminAuth();
+    const configured = Boolean(stored || config.adminPasscode);
+    const expectedVersion = stored ? stored.version : 0;
+    if (!configured) {
+      return { configured: false, authenticated: false, version: 0 };
+    }
+    const jwt = getCookie(c, ADMIN_COOKIE_NAME);
+    if (!jwt) {
+      return { configured: true, authenticated: false, version: expectedVersion };
+    }
+    const verified = await verifyAdminSession(config.sessionSecret, jwt);
+    const ok = Boolean(verified && verified.version === expectedVersion);
+    return { configured: true, authenticated: ok, version: expectedVersion };
+  };
+
+  const issueAdminCookie = async (c: Context, version: number): Promise<void> => {
+    const jwt = await signAdminSession(config.sessionSecret, version);
+    setCookie(c, ADMIN_COOKIE_NAME, jwt, {
+      httpOnly: true,
+      sameSite: 'Lax',
+      path: '/',
+      maxAge: 60 * 60 * 24 * 30,
+    });
+  };
+
+  const clearAdminCookie = (c: Context): void => {
+    setCookie(c, ADMIN_COOKIE_NAME, '', {
+      httpOnly: true,
+      sameSite: 'Lax',
+      path: '/',
+      maxAge: 0,
+    });
+  };
+
+  const requireAdminIfConfigured = async (c: Context): Promise<Response | null> => {
+    const st = await getAdminStatus(c);
+    if (st.configured && !st.authenticated) {
+      return c.json({ error: '需要房主管理密码认证', adminRequired: true }, 401);
+    }
+    return null;
+  };
+
+  // ==================== ADMIN & CLOUD LEDGER RECOVERY ====================
+  app.get('/api/admin/status', async (c) => {
+    const st = await getAdminStatus(c);
+    return c.json({ configured: st.configured, authenticated: st.authenticated });
+  });
+
+  app.post('/api/admin/setup', async (c) => {
+    const st = await getAdminStatus(c);
+    if (st.configured) {
+      return c.json({ error: '房主管理密码已设置，请直接登录验证' }, 409);
+    }
+    let body: unknown;
+    try {
+      body = await c.req.json();
+    } catch {
+      return c.json({ error: '请求体 JSON 格式错误' }, 400);
+    }
+    const raw = typeof (body as Record<string, unknown>)?.passcode === 'string'
+      ? ((body as Record<string, unknown>).passcode as string).trim()
+      : '';
+    if (raw.length < 4 || raw.length > 32) {
+      return c.json({ error: '管理密码需为 4–32 位字符' }, 400);
+    }
+    saveStoredAdminAuth({ hash: hashPin(raw), version: 1 });
+    await issueAdminCookie(c, 1);
+    return c.json({ ok: true, configured: true, authenticated: true });
+  });
+
+  app.post('/api/admin/login', async (c) => {
+    const stored = readStoredAdminAuth();
+    const configured = Boolean(stored || config.adminPasscode);
+    if (!configured) {
+      return c.json({ error: '尚未设置房主管理密码' }, 400);
+    }
+    const ip = getClientIp(c);
+    const lock = rateLimiter.checkLock('__admin__', ip);
+    if (lock.locked) {
+      return c.json(
+        {
+          error: `管理密码输错过多，请 ${lock.retryAfterSeconds} 秒后再试`,
+          retryAfterSeconds: lock.retryAfterSeconds,
+        },
+        429,
+      );
+    }
+    let body: unknown;
+    try {
+      body = await c.req.json();
+    } catch {
+      return c.json({ error: '请求体 JSON 格式错误' }, 400);
+    }
+    const raw = typeof (body as Record<string, unknown>)?.passcode === 'string'
+      ? ((body as Record<string, unknown>).passcode as string).trim()
+      : '';
+    const valid = stored
+      ? verifyPinHash(raw, stored.hash)
+      : verifyPlainSecret(raw, config.adminPasscode);
+    if (!valid) {
+      const fail = rateLimiter.recordFailure('__admin__', ip);
+      if (fail.locked) {
+        return c.json(
+          {
+            error: `管理密码输错过多，已锁定 ${fail.retryAfterSeconds} 秒`,
+            retryAfterSeconds: fail.retryAfterSeconds,
+          },
+          429,
+        );
+      }
+      return c.json({ error: `管理密码错误（还可重试 ${fail.remaining} 次）` }, 401);
+    }
+    rateLimiter.reset('__admin__', ip);
+    const version = stored ? stored.version : 0;
+    await issueAdminCookie(c, version);
+    return c.json({ ok: true, configured: true, authenticated: true });
+  });
+
+  app.post('/api/admin/change-passcode', async (c) => {
+    const st = await getAdminStatus(c);
+    if (!st.configured || !st.authenticated) {
+      return c.json({ error: '请先验证房主管理密码', adminRequired: true }, 401);
+    }
+    let body: unknown;
+    try {
+      body = await c.req.json();
+    } catch {
+      return c.json({ error: '请求体 JSON 格式错误' }, 400);
+    }
+    const raw = typeof (body as Record<string, unknown>)?.passcode === 'string'
+      ? ((body as Record<string, unknown>).passcode as string).trim()
+      : '';
+    if (raw.length < 4 || raw.length > 32) {
+      return c.json({ error: '新管理密码需为 4–32 位字符' }, 400);
+    }
+    const nextVersion = st.version + 1;
+    saveStoredAdminAuth({ hash: hashPin(raw), version: nextVersion });
+    await issueAdminCookie(c, nextVersion);
+    return c.json({ ok: true });
+  });
+
+  app.post('/api/admin/logout', (c) => {
+    clearAdminCookie(c);
+    return c.json({ ok: true });
+  });
+
+  app.get('/api/admin/rooms', async (c) => {
+    const st = await getAdminStatus(c);
+    if (!st.configured || !st.authenticated) {
+      return c.json({ error: '需要房主管理密码才能查看云端全部账本', adminRequired: true }, 401);
+    }
+    const rows = sqlite
+      .prepare(
+        `SELECT r.id, r.name, r.base_currency, r.default_currency, r.pin_hash, r.created_at,
+                (SELECT COUNT(*) FROM members m WHERE m.room_id = r.id) AS member_count
+         FROM rooms r
+         ORDER BY r.created_at DESC
+         LIMIT 100`,
+      )
+      .all() as Array<{
+      id: string;
+      name: string;
+      base_currency: string;
+      default_currency: string;
+      pin_hash: string | null;
+      created_at: string;
+      member_count: number;
+    }>;
+
+    const rooms: RoomSummaryDTO[] = rows.map((r) => ({
+      id: r.id,
+      name: r.name,
+      baseCurrency: r.base_currency,
+      defaultCurrency: r.default_currency,
+      memberCount: r.member_count,
+      hasPin: Boolean(r.pin_hash),
+      createdAt: r.created_at,
+    }));
+    return c.json({ rooms });
+  });
+
   // ==================== HEALTH, AI CONFIG & FX ====================
   app.get('/api/health', (c) => {
     const row = sqlite.prepare('SELECT 1 AS ok').get() as { ok: number } | undefined;
@@ -364,11 +584,29 @@ export function createApp(options: CreateAppOptions = {}): AppInstance {
     });
   });
 
-  app.get('/api/ai-config', (c) => {
-    return c.json({ config: getPublicAiConfig(sqlite, config) });
+  app.get('/api/ai-config', async (c) => {
+    const st = await getAdminStatus(c);
+    const full = getPublicAiConfig(sqlite, config);
+    if (st.configured && !st.authenticated) {
+      // Non-admin clients only know whether AI is ready, never maskedKey or custom URL
+      return c.json({
+        config: {
+          configured: full.configured,
+          provider: full.provider,
+          baseUrl: '',
+          model: '',
+          maskedKey: null,
+          source: full.configured ? 'env' : 'none',
+        },
+      });
+    }
+    return c.json({ config: full });
   });
 
   app.post('/api/ai-config/test-save', async (c) => {
+    const denied = await requireAdminIfConfigured(c);
+    if (denied) return denied;
+
     let body: unknown;
     try {
       body = await c.req.json();
@@ -379,11 +617,6 @@ export function createApp(options: CreateAppOptions = {}): AppInstance {
     const provider =
       obj.provider === 'qwen' || obj.provider === 'custom' ? obj.provider : 'deepseek';
     const rawKey = typeof obj.apiKey === 'string' ? obj.apiKey.trim() : '';
-    const existing = readStoredAiConfig(sqlite);
-    const finalKey = rawKey || existing?.apiKey || config.llmApiKey;
-    if (!finalKey) {
-      return c.json({ error: '请填写 API Key' }, 400);
-    }
 
     const preset = provider === 'custom' ? null : AI_PROVIDER_PRESETS[provider];
     const baseUrl =
@@ -406,6 +639,25 @@ export function createApp(options: CreateAppOptions = {}): AppInstance {
       return c.json({ error: '请填写模型名称' }, 400);
     }
 
+    // Security (P0): NEVER send an existing stored key to a different provider/baseUrl (prevents SSRF key exfiltration!)
+    const effective = resolveEffectiveAiConfig(sqlite, config);
+    const sameEndpoint =
+      effective.apiKey !== '' &&
+      effective.provider === provider &&
+      effective.baseUrl.replace(/\/+$/, '') === baseUrl.replace(/\/+$/, '');
+    const finalKey = rawKey || (sameEndpoint ? effective.apiKey : '');
+    if (!finalKey) {
+      return c.json(
+        {
+          error:
+            effective.apiKey && !sameEndpoint
+              ? '切换模型服务商或接口地址时，请重新填写对应的 API Key'
+              : '请填写 API Key',
+        },
+        400,
+      );
+    }
+
     // Save atomically first, then probe real connectivity (skip network probe only if skipProbe=true in unit tests)
     saveStoredAiConfig(sqlite, { provider, apiKey: finalKey, baseUrl, model });
     const publicCfg = getPublicAiConfig(sqlite, config);
@@ -426,7 +678,9 @@ export function createApp(options: CreateAppOptions = {}): AppInstance {
     return c.json({ ok: true, saved: true, config: publicCfg });
   });
 
-  app.delete('/api/ai-config', (c) => {
+  app.delete('/api/ai-config', async (c) => {
+    const denied = await requireAdminIfConfigured(c);
+    if (denied) return denied;
     clearStoredAiConfig(sqlite);
     return c.json({ ok: true, config: getPublicAiConfig(sqlite, config) });
   });
@@ -437,17 +691,37 @@ export function createApp(options: CreateAppOptions = {}): AppInstance {
     return c.json(fxState);
   });
 
-  // ==================== ROOM LIST, CREATION & AUTH ====================
-  app.get('/api/rooms', (c) => {
+  // ==================== ROOM SUMMARIES (PRIVACY-SAFE), CREATION & AUTH ====================
+  app.post('/api/rooms/summaries', async (c) => {
+    let body: unknown;
+    try {
+      body = await c.req.json();
+    } catch {
+      return c.json({ error: '请求体 JSON 格式错误' }, 400);
+    }
+    const rawIds = Array.isArray((body as Record<string, unknown>)?.ids)
+      ? ((body as Record<string, unknown>).ids as unknown[])
+      : [];
+    const ids = Array.from(
+      new Set(
+        rawIds
+          .filter((x): x is string => typeof x === 'string' && x.trim().length >= 8 && x.trim().length <= 64)
+          .map((x) => x.trim()),
+      ),
+    ).slice(0, 50);
+
+    if (ids.length === 0) {
+      return c.json({ rooms: [] });
+    }
+    const placeholders = ids.map(() => '?').join(',');
     const rows = sqlite
       .prepare(
         `SELECT r.id, r.name, r.base_currency, r.default_currency, r.pin_hash, r.created_at,
                 (SELECT COUNT(*) FROM members m WHERE m.room_id = r.id) AS member_count
          FROM rooms r
-         ORDER BY r.created_at DESC
-         LIMIT 50`,
+         WHERE r.id IN (${placeholders})`,
       )
-      .all() as Array<{
+      .all(...ids) as Array<{
       id: string;
       name: string;
       base_currency: string;
@@ -457,15 +731,21 @@ export function createApp(options: CreateAppOptions = {}): AppInstance {
       member_count: number;
     }>;
 
-    const rooms: RoomSummaryDTO[] = rows.map((r) => ({
-      id: r.id,
-      name: r.name,
-      baseCurrency: r.base_currency,
-      defaultCurrency: r.default_currency,
-      memberCount: r.member_count,
-      hasPin: Boolean(r.pin_hash),
-      createdAt: r.created_at,
-    }));
+    const byId = new Map<string, RoomSummaryDTO>();
+    for (const r of rows) {
+      byId.set(r.id, {
+        id: r.id,
+        name: r.name,
+        baseCurrency: r.base_currency,
+        defaultCurrency: r.default_currency,
+        memberCount: r.member_count,
+        hasPin: Boolean(r.pin_hash),
+        createdAt: r.created_at,
+      });
+    }
+    const rooms = ids
+      .map((id) => byId.get(id))
+      .filter((item): item is RoomSummaryDTO => Boolean(item));
     return c.json({ rooms });
   });
 

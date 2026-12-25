@@ -89,6 +89,7 @@ export function ManualSheet({
       : '',
   );
   const [fxRateText, setFxRateText] = useState(String(initFx.rate));
+  const [actualBaseText, setActualBaseText] = useState('');
   const [fxSource, setFxSource] = useState<FxSource>(initFx.source);
   const [fxWarn, setFxWarn] = useState(initFx.warn);
   const [splitMode, setSplitMode] = useState<SplitMode>(initialExpense?.splitMode ?? 'equal_all');
@@ -130,7 +131,12 @@ export function ManualSheet({
     }
     return out;
   });
-  const [note, setNote] = useState(initialExpense?.note ?? '');
+  const [note, setNote] = useState(
+    initialExpense?.note ??
+      (initialNoteOrTitle && initialNoteOrTitle.trim().length > 30
+        ? initialNoteOrTitle.trim().slice(0, 200)
+        : ''),
+  );
   const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
 
   const currencyChoices = useMemo(() => {
@@ -141,6 +147,7 @@ export function ManualSheet({
 
   const handleCurrencyChange = (nextCode: string) => {
     setOrigCurrency(nextCode);
+    setActualBaseText('');
     const r = resolveDefaultFx(nextCode);
     setFxRateText(String(r.rate));
     setFxSource(r.source);
@@ -148,6 +155,7 @@ export function ManualSheet({
   };
 
   const handleActualBaseInput = (baseMajorStr: string) => {
+    setActualBaseText(baseMajorStr);
     const origNum = Number(amountText);
     const baseNum = Number(baseMajorStr);
     if (origNum > 0 && baseNum > 0 && origCurrency !== room.baseCurrency) {
@@ -273,7 +281,7 @@ export function ManualSheet({
       aria-label={mode === 'create' ? '手动记一笔' : '编辑账单'}
     >
       <div
-        className="w-full max-w-[430px] max-h-[88dvh] overflow-y-auto rounded-t-[24px] bg-[var(--bg-surface)] px-5 pb-6 pt-3 shadow-[var(--shadow-sheet)]"
+        className="w-full max-w-[430px] max-h-[88dvh] overflow-y-auto rounded-t-[24px] bg-[var(--bg-surface)] px-5 pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-3 shadow-[var(--shadow-sheet)]"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="mx-auto mb-3 h-1 w-9 rounded-full bg-[var(--border-strong)]" />
@@ -291,6 +299,13 @@ export function ManualSheet({
             <X className="h-5 w-5" strokeWidth={1.8} />
           </button>
         </div>
+
+        {mode === 'create' && initialNoteOrTitle && initialNoteOrTitle.trim() && (
+          <div className="mb-3 rounded-[10px] border border-[var(--border-subtle)] bg-[var(--bg-inset)] px-3 py-2 text-[12px] leading-relaxed text-[var(--ink-secondary)]">
+            <span className="font-bold text-[var(--ink-muted)]">完整原话参考：</span>
+            {initialNoteOrTitle.trim()}
+          </div>
+        )}
 
         {errorMsg && (
           <div className="mb-3 rounded-[10px] bg-[var(--negative-soft)] px-3 py-2 text-[13px] font-semibold text-[var(--negative)]">
@@ -336,7 +351,10 @@ export function ManualSheet({
                   inputMode="decimal"
                   step={getCurrencyDecimals(origCurrency) === 0 ? '1' : '0.01'}
                   value={amountText}
-                  onChange={(e) => setAmountText(e.target.value)}
+                  onChange={(e) => {
+                    setAmountText(e.target.value);
+                    setActualBaseText('');
+                  }}
                   placeholder="0"
                   className="tnum min-w-0 flex-1 bg-transparent text-[16px] font-extrabold text-[var(--ink-primary)] outline-none"
                 />
@@ -377,10 +395,12 @@ export function ManualSheet({
               ) : (
                 <input
                   type="number"
+                  inputMode="decimal"
                   step="0.0001"
                   value={fxRateText}
                   onChange={(e) => {
                     setFxRateText(e.target.value);
+                    setActualBaseText('');
                     setFxSource('manual');
                     setFxWarn(false);
                   }}
@@ -397,12 +417,13 @@ export function ManualSheet({
               <input
                 type="number"
                 inputMode="decimal"
+                value={actualBaseText}
                 placeholder={
                   liveCalc.result
                     ? String(minorToMajor(liveCalc.result.baseAmountMinor, room.baseCurrency))
                     : '输入实付'
                 }
-                onBlur={(e) => handleActualBaseInput(e.target.value)}
+                onChange={(e) => handleActualBaseInput(e.target.value)}
                 className="tnum w-24 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2 py-1 text-right text-[13px] font-bold outline-none"
               />
             </div>
@@ -415,7 +436,15 @@ export function ManualSheet({
               </label>
               <select
                 value={payerId}
-                onChange={(e) => setPayerId(e.target.value)}
+                onChange={(e) => {
+                  const nextPayer = e.target.value;
+                  setPayerId(nextPayer);
+                  if (beneficiaryId === nextPayer) {
+                    setBeneficiaryId(
+                      room.members.find((m) => m.id !== nextPayer)?.id ?? '',
+                    );
+                  }
+                }}
                 className="w-full bg-transparent text-[14.5px] font-bold text-[var(--ink-primary)] outline-none"
               >
                 {room.members.map((m) => (
@@ -470,28 +499,33 @@ export function ManualSheet({
             </div>
 
             {(splitMode === 'equal_subset' || splitMode === 'mixed') && (
-              <div className="mt-2.5 flex flex-wrap gap-1.5">
-                {room.members.map((m) => {
-                  const active = sharedIds.includes(m.id);
-                  return (
-                    <button
-                      key={m.id}
-                      type="button"
-                      onClick={() =>
-                        setSharedIds((prev) =>
-                          active ? prev.filter((id) => id !== m.id) : [...prev, m.id],
-                        )
-                      }
-                      className={`pressable rounded-full px-3 py-1 text-[12.5px] font-bold border ${
-                        active
-                          ? 'border-[var(--accent)] bg-[var(--accent-solid)] text-[var(--accent-on)]'
-                          : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--ink-secondary)]'
-                      }`}
-                    >
-                      {m.name}
-                    </button>
-                  );
-                })}
+              <div className="mt-2.5">
+                <div className="mb-1 text-[11.5px] text-[var(--ink-muted)]">
+                  {splitMode === 'mixed' ? '余数均分成员' : '参与平分成员'}
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {room.members.map((m) => {
+                    const active = sharedIds.includes(m.id);
+                    return (
+                      <button
+                        key={m.id}
+                        type="button"
+                        onClick={() =>
+                          setSharedIds((prev) =>
+                            active ? prev.filter((id) => id !== m.id) : [...prev, m.id],
+                          )
+                        }
+                        className={`pressable rounded-full px-3 py-1 text-[12.5px] font-bold border ${
+                          active
+                            ? 'border-[var(--accent)] bg-[var(--accent-solid)] text-[var(--accent-on)]'
+                            : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--ink-secondary)]'
+                        }`}
+                      >
+                        {m.name}
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
             )}
 
@@ -531,6 +565,7 @@ export function ManualSheet({
                     </select>
                     <input
                       type="number"
+                      inputMode="decimal"
                       value={row.amountText}
                       onChange={(e) =>
                         setExtraRows((prev) =>
@@ -562,6 +597,7 @@ export function ManualSheet({
                     <span className="text-[12.5px] font-bold">{m.name}</span>
                     <input
                       type="number"
+                      inputMode="decimal"
                       value={exactMap[m.id] ?? ''}
                       onChange={(e) =>
                         setExactMap((prev) => ({ ...prev, [m.id]: e.target.value }))
@@ -575,23 +611,28 @@ export function ManualSheet({
             )}
 
             {splitMode === 'personal_for_other' && (
-              <div className="mt-2.5 flex flex-wrap gap-1.5">
-                {room.members
-                  .filter((m) => m.id !== payerId)
-                  .map((m) => (
-                    <button
-                      key={m.id}
-                      type="button"
-                      onClick={() => setBeneficiaryId(m.id)}
-                      className={`pressable rounded-full px-3 py-1 text-[12.5px] font-bold border ${
-                        beneficiaryId === m.id
-                          ? 'border-[var(--accent)] bg-[var(--accent-solid)] text-[var(--accent-on)]'
-                          : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--ink-secondary)]'
-                      }`}
-                    >
-                      {m.name}
-                    </button>
-                  ))}
+              <div className="mt-2.5">
+                <div className="mb-1 text-[11.5px] text-[var(--ink-muted)]">
+                  受益人（记在其个人消费与 AA 应还）
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {room.members
+                    .filter((m) => m.id !== payerId)
+                    .map((m) => (
+                      <button
+                        key={m.id}
+                        type="button"
+                        onClick={() => setBeneficiaryId(m.id)}
+                        className={`pressable rounded-full px-3 py-1 text-[12.5px] font-bold border ${
+                          beneficiaryId === m.id
+                            ? 'border-[var(--accent)] bg-[var(--accent-solid)] text-[var(--accent-on)]'
+                            : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--ink-secondary)]'
+                        }`}
+                      >
+                        {m.name}
+                      </button>
+                    ))}
+                </div>
               </div>
             )}
           </div>
@@ -609,10 +650,36 @@ export function ManualSheet({
             />
           </div>
 
-          {liveCalc.error && (
+          {liveCalc.error ? (
             <div className="rounded-[10px] bg-[var(--negative-soft)] px-3 py-2 text-[12.5px] font-bold text-[var(--negative)]">
               {liveCalc.error}
             </div>
+          ) : (
+            liveCalc.result && (
+              <div className="tnum rounded-[var(--radius-inner)] bg-[var(--bg-inset)] p-3">
+                <div className="mb-1.5 flex items-center justify-between text-[11.5px] font-semibold text-[var(--ink-muted)]">
+                  <span>分摊明细</span>
+                  <span>
+                    共 {formatMinorAmount(liveCalc.result.baseAmountMinor, room.baseCurrency)}
+                  </span>
+                </div>
+                <div className="space-y-1">
+                  {liveCalc.result.splits.map((sp) => (
+                    <div key={sp.memberId} className="flex justify-between text-[13px]">
+                      <span className="text-[var(--ink-secondary)]">
+                        {room.members.find((m) => m.id === sp.memberId)?.name ?? '未知'}
+                        {sp.extraOrigMinor > 0
+                          ? ` · 含独享 ${formatMinorAmount(sp.extraOrigMinor, origCurrency, { withCode: true })}`
+                          : ''}
+                      </span>
+                      <strong className="text-[var(--ink-primary)]">
+                        {formatMinorAmount(sp.baseShareMinor, room.baseCurrency)}
+                      </strong>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )
           )}
 
           <button

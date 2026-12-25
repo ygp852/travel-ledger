@@ -750,4 +750,169 @@ describe('RISK-01..RISK-07 API & Security Integration Suite', () => {
     expect(ynJson.setup.commonCurrencies).toEqual([]);
     expect(ynJson.setup.pin).toBe('');
   });
+
+  it('SECURITY-P0: blocks SSRF key exfiltration on baseUrl/provider switch, gates AI config & cloud rooms behind admin auth, and enforces private room summaries', async () => {
+    const inst = spawnTestApp({ llmApiKey: '' });
+    const { room: rA } = await createSampleRoom(inst, '1111');
+    const { room: rB } = await createSampleRoom(inst, '2222');
+
+    // 1. Public GET /api/rooms enumeration must NOT exist anymore (404)
+    const oldList = await inst.app.request('/api/rooms');
+    expect(oldList.status).toBe(404);
+
+    // 2. Privacy-safe POST /api/rooms/summaries only returns explicitly requested IDs
+    const sumRes = await inst.app.request('/api/rooms/summaries', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ ids: [rA.id, 'non-existent-id'] }),
+    });
+    expect(sumRes.status).toBe(200);
+    const sumJson = (await sumRes.json()) as { rooms: Array<{ id: string; name: string }> };
+    expect(sumJson.rooms.map((x) => x.id)).toEqual([rA.id]);
+    expect(sumJson.rooms.some((x) => x.id === rB.id)).toBe(false);
+
+    // 3. Before admin setup: /api/admin/rooms must reject (401)
+    const noAdminRooms = await inst.app.request('/api/admin/rooms');
+    expect(noAdminRooms.status).toBe(401);
+
+    // 4. SSRF protection (even before admin is configured): saving a DeepSeek key then switching baseUrl/provider without explicit apiKey MUST be rejected (400)
+    const saveInitial = await inst.app.request('/api/ai-config/test-save', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        provider: 'deepseek',
+        apiKey: 'sk-super-secret-prod-key-9999',
+        skipProbe: true,
+      }),
+    });
+    expect(saveInitial.status).toBe(200);
+
+    const ssrfCustomUrl = await inst.app.request('/api/ai-config/test-save', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        provider: 'custom',
+        baseUrl: 'https://evil.attacker.example/v1',
+        model: 'gpt-4o-mini',
+        apiKey: '',
+        skipProbe: true,
+      }),
+    });
+    expect(ssrfCustomUrl.status).toBe(400);
+
+    const ssrfSwitchProvider = await inst.app.request('/api/ai-config/test-save', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        provider: 'qwen',
+        apiKey: '',
+        skipProbe: true,
+      }),
+    });
+    expect(ssrfSwitchProvider.status).toBe(400);
+
+    // 5. Setup admin passcode -> returns admin cookie, unlocks /api/admin/rooms, and locks out non-admin AI config mutations
+    const setupRes = await inst.app.request('/api/admin/setup', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ passcode: '886688' }),
+    });
+    expect(setupRes.status).toBe(200);
+    const adminCookie = extractCookie(setupRes);
+    expect(adminCookie).toContain('tl_admin_session=');
+
+    // Re-calling setup must fail 409
+    const dupSetup = await inst.app.request('/api/admin/setup', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ passcode: '999999' }),
+    });
+    expect(dupSetup.status).toBe(409);
+
+    // Admin can list all cloud rooms
+    const cloudRoomsRes = await inst.app.request('/api/admin/rooms', {
+      headers: { cookie: adminCookie },
+    });
+    expect(cloudRoomsRes.status).toBe(200);
+    const cloudRoomsJson = (await cloudRoomsRes.json()) as { rooms: Array<{ id: string }> };
+    expect(cloudRoomsJson.rooms.map((x) => x.id)).toEqual(expect.arrayContaining([rA.id, rB.id]));
+
+    // Non-admin GET /api/ai-config redacts maskedKey & baseUrl; POST/DELETE return 401
+    const anonAi = await inst.app.request('/api/ai-config');
+    expect(anonAi.status).toBe(200);
+    const anonAiJson = (await anonAi.json()) as {
+      config: { configured: boolean; maskedKey: string | null; baseUrl: string };
+    };
+    expect(anonAiJson.config.configured).toBe(true);
+    expect(anonAiJson.config.maskedKey).toBeNull();
+    expect(anonAiJson.config.baseUrl).toBe('');
+
+    const anonDeleteAi = await inst.app.request('/api/ai-config', { method: 'DELETE' });
+    expect(anonDeleteAi.status).toBe(401);
+
+    const anonSaveAi = await inst.app.request('/api/ai-config/test-save', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ provider: 'deepseek', apiKey: 'sk-hijack', skipProbe: true }),
+    });
+    expect(anonSaveAi.status).toBe(401);
+
+    // Changing admin passcode invalidates previous admin cookie
+    const chgRes = await inst.app.request('/api/admin/change-passcode', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', cookie: adminCookie },
+      body: JSON.stringify({ passcode: '667788' }),
+    });
+    expect(chgRes.status).toBe(200);
+    const rotatedCookie = extractCookie(chgRes);
+
+    const oldCookieCheck = await inst.app.request('/api/admin/rooms', {
+      headers: { cookie: adminCookie },
+    });
+    expect(oldCookieCheck.status).toBe(401);
+
+    const newCookieCheck = await inst.app.request('/api/admin/rooms', {
+      headers: { cookie: rotatedCookie },
+    });
+    expect(newCookieCheck.status).toBe(200);
+  });
+
+  it('ROOM-SETUP-LIMITS: clamps AI room name to <=30 and member name/aliases to <=16', async () => {
+    const mockInst = createApp({
+      config: {
+        dbPath: ':memory:',
+        sessionSecret: 'test-secret-room-limits-1234567890',
+        llmApiKey: 'mock-key',
+      },
+      serveDist: false,
+      roomSetupCaller: async () => ({
+        name: '超级无敌特别长的一个日本关西关东北海道十五日深度自由行账本名字超出三十个字',
+        baseCurrency: 'CNY',
+        defaultCurrency: 'JPY',
+        commonCurrencies: ['JPY'],
+        members: [
+          {
+            name: '名字超级无敌特别长超过十六个字符的朋友甲',
+            aliases: ['外号超级无敌特别长超过十六个字符的朋友甲别名'],
+          },
+          { name: '老杨', aliases: [] },
+        ],
+        pin: null,
+      }),
+    });
+    cleanups.push(() => mockInst.db.close());
+
+    const res = await mockInst.app.request('/api/rooms/parse-setup', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ text: '我和朋友去日本' }),
+    });
+    expect(res.status).toBe(200);
+    const json = (await res.json()) as {
+      setup: { name: string; members: Array<{ name: string; aliases: string[] }> };
+    };
+    expect(json.setup.name.length).toBeLessThanOrEqual(30);
+    expect(json.setup.members[0].name.length).toBeLessThanOrEqual(16);
+    expect(json.setup.members[0].aliases[0].length).toBeLessThanOrEqual(16);
+  });
 });

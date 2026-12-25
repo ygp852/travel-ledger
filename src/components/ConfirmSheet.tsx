@@ -53,14 +53,14 @@ export function ConfirmSheet({
   const [rawText, setRawText] = useState(draft.rawText);
 
   // Settlement draft state
-  const [fromId, setFromId] = useState(
-    draft.intent === 'settlement' ? (draft.fromMemberId ?? actorMember.id) : actorMember.id,
-  );
-  const [toId, setToId] = useState(
-    draft.intent === 'settlement'
-      ? (draft.toMemberId ?? room.members.find((m) => m.id !== actorMember.id)?.id ?? '')
-      : '',
-  );
+  const initialFromId =
+    draft.intent === 'settlement' ? (draft.fromMemberId ?? actorMember.id) : actorMember.id;
+  const [fromId, setFromId] = useState(initialFromId);
+  const [toId, setToId] = useState(() => {
+    if (draft.intent !== 'settlement') return '';
+    if (draft.toMemberId && draft.toMemberId !== initialFromId) return draft.toMemberId;
+    return room.members.find((m) => m.id !== initialFromId)?.id ?? '';
+  });
   const [settleMajor, setSettleMajor] = useState(
     draft.intent === 'settlement' && draft.baseAmountMinor
       ? String(minorToMajor(draft.baseAmountMinor, room.baseCurrency))
@@ -73,9 +73,8 @@ export function ConfirmSheet({
   const [title, setTitle] = useState(isExp ? draft.title : '');
   const [occurredOn, setOccurredOn] = useState(isExp ? draft.occurredOn : '');
   const [category, setCategory] = useState<ExpenseCategory>(isExp ? draft.category : '餐饮');
-  const [payerId, setPayerId] = useState(
-    isExp ? (draft.payerId ?? actorMember.id) : actorMember.id,
-  );
+  const initialPayerId = isExp ? (draft.payerId ?? actorMember.id) : actorMember.id;
+  const [payerId, setPayerId] = useState(initialPayerId);
   const [origCurrency, setOrigCurrency] = useState(isExp ? draft.origCurrency : room.defaultCurrency);
   const [amountText, setAmountText] = useState(
     isExp && draft.origAmountMinor !== null
@@ -83,6 +82,7 @@ export function ConfirmSheet({
       : '',
   );
   const [fxRateText, setFxRateText] = useState(isExp ? String(draft.fxRate) : '1');
+  const [actualBaseText, setActualBaseText] = useState('');
   const [fxSource, setFxSource] = useState<FxSource>(isExp ? draft.fxSource : 'live');
   const [fxWarn, setFxWarn] = useState(isExp ? draft.fxIsFallbackOrStale : false);
   const [splitMode, setSplitMode] = useState<SplitMode>(isExp ? draft.splitMode : 'equal_all');
@@ -91,11 +91,11 @@ export function ConfirmSheet({
       ? draft.sharedMemberIds
       : room.members.map((m) => m.id),
   );
-  const [beneficiaryId, setBeneficiaryId] = useState(
-    isExp
-      ? (draft.beneficiaryId ?? room.members.find((m) => m.id !== actorMember.id)?.id ?? '')
-      : '',
-  );
+  const [beneficiaryId, setBeneficiaryId] = useState(() => {
+    if (!isExp) return '';
+    if (draft.beneficiaryId && draft.beneficiaryId !== initialPayerId) return draft.beneficiaryId;
+    return room.members.find((m) => m.id !== initialPayerId)?.id ?? '';
+  });
   const [extraRows, setExtraRows] = useState<Array<{ memberId: string; amountText: string; note: string }>>(
     isExp && draft.extraItems.length > 0
       ? draft.extraItems.map((x) => ({
@@ -125,6 +125,7 @@ export function ConfirmSheet({
 
   const handleCurrencyChange = (nextCode: string) => {
     setOrigCurrency(nextCode);
+    setActualBaseText('');
     if (nextCode === room.baseCurrency) {
       setFxRateText('1');
       setFxSource('same');
@@ -148,6 +149,20 @@ export function ConfirmSheet({
     setFxRateText('1');
     setFxSource('fallback');
     setFxWarn(true);
+  };
+
+  const handleActualBaseChange = (val: string) => {
+    setActualBaseText(val);
+    const baseNum = Number(val);
+    const origNum = Number(amountText);
+    if (Number.isFinite(baseNum) && baseNum > 0 && Number.isFinite(origNum) && origNum > 0) {
+      const derived = Number((baseNum / origNum).toFixed(6));
+      if (derived > 0) {
+        setFxRateText(String(derived));
+        setFxSource('manual');
+        setFxWarn(false);
+      }
+    }
   };
 
   // Live pure-code preview using shared/ledger-math.ts (zero AI math!)
@@ -279,7 +294,7 @@ export function ConfirmSheet({
       aria-label={isExp ? '核对后确认入账' : '确认记为还款'}
     >
       <div
-        className="w-full max-w-[430px] max-h-[88dvh] overflow-y-auto rounded-t-[24px] bg-[var(--bg-surface)] px-5 pb-6 pt-3 shadow-[var(--shadow-sheet)]"
+        className="w-full max-w-[430px] max-h-[88dvh] overflow-y-auto rounded-t-[24px] bg-[var(--bg-surface)] px-5 pb-[calc(1.5rem+env(safe-area-inset-bottom,0px))] pt-3 shadow-[var(--shadow-sheet)]"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="mx-auto mb-3 h-1 w-9 rounded-full bg-[var(--border-strong)]" />
@@ -343,7 +358,13 @@ export function ConfirmSheet({
                 </label>
                 <select
                   value={fromId}
-                  onChange={(e) => setFromId(e.target.value)}
+                  onChange={(e) => {
+                    const nextFrom = e.target.value;
+                    setFromId(nextFrom);
+                    if (toId === nextFrom) {
+                      setToId(room.members.find((m) => m.id !== nextFrom)?.id ?? '');
+                    }
+                  }}
                   className="w-full bg-transparent text-[14.5px] font-bold text-[var(--ink-primary)] outline-none"
                 >
                   {room.members.map((m) => (
@@ -475,7 +496,10 @@ export function ConfirmSheet({
                     inputMode="decimal"
                     step={getCurrencyDecimals(origCurrency) === 0 ? '1' : '0.01'}
                     value={amountText}
-                    onChange={(e) => setAmountText(e.target.value)}
+                    onChange={(e) => {
+                      setAmountText(e.target.value);
+                      setActualBaseText('');
+                    }}
                     placeholder="0"
                     className="tnum min-w-0 flex-1 bg-transparent text-[16px] font-extrabold text-[var(--ink-primary)] outline-none"
                   />
@@ -500,13 +524,20 @@ export function ConfirmSheet({
                     : 'border-[var(--border-subtle)] bg-[var(--bg-inset)]'
                 }`}
               >
-                <div className="mb-1 flex items-center justify-between text-[11.5px] font-semibold">
-                  <span className="text-[var(--ink-muted)]">锁定汇率</span>
-                  {fxWarn && (
+                <div className="mb-1 flex items-center justify-between gap-1 text-[11.5px] font-semibold">
+                  <span className="text-[var(--ink-muted)] shrink-0">锁定汇率</span>
+                  {fxWarn ? (
                     <span className="inline-flex items-center gap-0.5 text-[11px] font-bold text-[var(--warn)]">
                       <AlertTriangle className="h-3 w-3" />
                       参考汇率
                     </span>
+                  ) : (
+                    origCurrency !== room.baseCurrency &&
+                    liveCalc.result && (
+                      <span className="tnum truncate text-[11.5px] font-bold text-[var(--accent)]">
+                        ≈ {formatMinorAmount(liveCalc.result.baseAmountMinor, room.baseCurrency)}
+                      </span>
+                    )
                   )}
                 </div>
                 {origCurrency === room.baseCurrency ? (
@@ -514,26 +545,43 @@ export function ConfirmSheet({
                     1.0000（本位币）
                   </div>
                 ) : (
-                  <div className="flex items-center gap-1">
-                    <input
-                      type="number"
-                      step="0.0001"
-                      value={fxRateText}
-                      onChange={(e) => {
-                        setFxRateText(e.target.value);
-                        setFxSource('manual');
-                      }}
-                      className="tnum min-w-0 flex-1 bg-transparent text-[15px] font-extrabold text-[var(--ink-primary)] outline-none"
-                    />
-                    {liveCalc.result && (
-                      <span className="tnum text-[12px] font-bold text-[var(--accent)] whitespace-nowrap">
-                        ≈ {formatMinorAmount(liveCalc.result.baseAmountMinor, room.baseCurrency)}
-                      </span>
-                    )}
-                  </div>
+                  <input
+                    type="number"
+                    inputMode="decimal"
+                    step="0.0001"
+                    value={fxRateText}
+                    onChange={(e) => {
+                      setFxRateText(e.target.value);
+                      setActualBaseText('');
+                      setFxSource('manual');
+                      setFxWarn(false);
+                    }}
+                    className="tnum w-full bg-transparent text-[15px] font-extrabold text-[var(--ink-primary)] outline-none"
+                  />
                 )}
               </div>
             </div>
+
+            {origCurrency !== room.baseCurrency && (
+              <div className="flex items-center justify-between gap-2 rounded-[var(--radius-inner)] border border-[var(--border-subtle)] bg-[var(--bg-inset)] px-3 py-2">
+                <label className="text-[11.5px] font-semibold text-[var(--ink-muted)] whitespace-nowrap">
+                  按实扣 {room.baseCurrency} 反推汇率
+                </label>
+                <input
+                  type="number"
+                  inputMode="decimal"
+                  step={getCurrencyDecimals(room.baseCurrency) === 0 ? '1' : '0.01'}
+                  value={actualBaseText}
+                  onChange={(e) => handleActualBaseChange(e.target.value)}
+                  placeholder={
+                    liveCalc.result
+                      ? `约 ${minorToMajor(liveCalc.result.baseAmountMinor, room.baseCurrency)}`
+                      : '选填银行实扣额'
+                  }
+                  className="tnum min-w-0 flex-1 bg-transparent text-right text-[13.5px] font-bold text-[var(--ink-primary)] placeholder:text-[var(--ink-muted)] outline-none"
+                />
+              </div>
+            )}
 
             {/* Payer + Category */}
             <div className="grid grid-cols-2 gap-2.5">
@@ -550,7 +598,13 @@ export function ConfirmSheet({
                 </div>
                 <select
                   value={payerId}
-                  onChange={(e) => setPayerId(e.target.value)}
+                  onChange={(e) => {
+                    const nextPayer = e.target.value;
+                    setPayerId(nextPayer);
+                    if (beneficiaryId === nextPayer) {
+                      setBeneficiaryId(room.members.find((m) => m.id !== nextPayer)?.id ?? '');
+                    }
+                  }}
                   className="w-full bg-transparent text-[14.5px] font-bold text-[var(--ink-primary)] outline-none"
                 >
                   {room.members.map((m) => (
@@ -684,6 +738,7 @@ export function ConfirmSheet({
                       </select>
                       <input
                         type="number"
+                        inputMode="decimal"
                         value={row.amountText}
                         onChange={(e) =>
                           setExtraRows((prev) =>
@@ -719,6 +774,7 @@ export function ConfirmSheet({
                       </span>
                       <input
                         type="number"
+                        inputMode="decimal"
                         value={exactMap[m.id] ?? ''}
                         onChange={(e) =>
                           setExactMap((prev) => ({ ...prev, [m.id]: e.target.value }))

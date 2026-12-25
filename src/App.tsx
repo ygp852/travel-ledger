@@ -18,15 +18,19 @@ export function App() {
     return () => window.removeEventListener('popstate', onPop);
   }, []);
 
-  const navigate = (nextLocalPath: string) => {
+  const navigate = (nextLocalPath: string, replace = false) => {
     const full = appPath(nextLocalPath);
-    window.history.pushState({}, '', full);
+    if (replace) {
+      window.history.replaceState({}, '', full);
+    } else {
+      window.history.pushState({}, '', full);
+    }
     setPathname(full);
   };
 
   const token = extractRoomToken(pathname);
   if (token) {
-    return <RoomPage key={token} token={token} onGoHome={() => navigate('/')} />;
+    return <RoomPage key={token} token={token} onGoHome={() => navigate('/', true)} />;
   }
   return (
     <HomeCreatePage

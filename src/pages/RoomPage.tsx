@@ -27,7 +27,6 @@ import {
   WifiOff,
 } from 'lucide-react';
 import laoyangAvatar from '../assets/avatar-laoyang.jpg';
-import { AiConfigModal } from '../components/AiConfigModal';
 import { AnalyticsTab } from '../components/AnalyticsTab';
 import { ConfirmSheet } from '../components/ConfirmSheet';
 import { ManualSheet } from '../components/ManualSheet';
@@ -104,7 +103,6 @@ export function RoomPage({ token, onGoHome }: RoomPageProps) {
   // Settings drawer state
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [settingsError, setSettingsError] = useState<string | null>(null);
-  const [aiModalOpen, setAiModalOpen] = useState(false);
 
   // Offline drafts
   const [offlineDrafts, setOfflineDrafts] = useState<OfflineDraftItem[]>(() =>
@@ -181,7 +179,68 @@ export function RoomPage({ token, onGoHome }: RoomPageProps) {
       memberCount: snapshot.room.members.length,
       hasPin: snapshot.room.hasPin,
     });
-  }, [snapshot]);
+    if (
+      filterMemberId !== 'all' &&
+      !snapshot.room.members.some((m) => m.id === filterMemberId)
+    ) {
+      setFilterMemberId('all');
+    }
+  }, [snapshot, filterMemberId]);
+
+  const hasOpenModal = Boolean(
+    activeDraft || manualModal || settingsOpen || identityPickerOpen,
+  );
+  const modalHistoryPushedRef = useRef(false);
+
+  // Android / mobile Back button closes topmost modal instead of kicking user out of the room
+  useEffect(() => {
+    if (hasOpenModal && !modalHistoryPushedRef.current) {
+      window.history.pushState({ tlModal: true }, '');
+      modalHistoryPushedRef.current = true;
+    } else if (!hasOpenModal && modalHistoryPushedRef.current) {
+      modalHistoryPushedRef.current = false;
+      if (window.history.state && (window.history.state as { tlModal?: boolean }).tlModal) {
+        window.history.back();
+      }
+    }
+  }, [hasOpenModal]);
+
+  useEffect(() => {
+    const onPopState = () => {
+      if (modalHistoryPushedRef.current) {
+        modalHistoryPushedRef.current = false;
+        if (activeDraft) {
+          setActiveDraft(null);
+          setSheetError(null);
+        } else if (manualModal) {
+          setManualModal(null);
+          setSheetError(null);
+        } else if (settingsOpen) {
+          setSettingsOpen(false);
+        } else if (identityPickerOpen) {
+          setIdentityPickerOpen(false);
+        }
+      }
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, [activeDraft, manualModal, settingsOpen, identityPickerOpen]);
+
+  // Silent foreground polling every 20s so tablemates see each other's new bills/settlements automatically
+  useEffect(() => {
+    if (phase !== 'ready') return;
+    const timer = setInterval(() => {
+      if (
+        document.visibilityState === 'visible' &&
+        !hasOpenModal &&
+        !mutating &&
+        !parsing
+      ) {
+        void loadLedger(true);
+      }
+    }, 20_000);
+    return () => clearInterval(timer);
+  }, [phase, hasOpenModal, mutating, parsing, loadLedger]);
 
   const handleVerifyPin = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -287,13 +346,19 @@ export function RoomPage({ token, onGoHome }: RoomPageProps) {
   };
 
   // Parse voice/text via DeepSeek
-  const handleParseText = async (inputText: string, reuseReqId?: string) => {
-    if (!snapshot || !actorMember) return;
+  const handleParseText = async (
+    inputText: string,
+    reuseReqId?: string,
+    fromSheet = false,
+  ): Promise<boolean> => {
+    if (parsing || !snapshot || !actorMember) return false;
     const text = inputText.trim();
-    if (!text) return;
+    if (!text) return false;
     if (text.length > 500) {
-      showToast('单次输入不能超过 500 字');
-      return;
+      const msg = '单次输入不能超过 500 字';
+      if (fromSheet) setSheetError(msg);
+      else showToast(msg);
+      return false;
     }
     setParsing(true);
     setParseFallbackBanner(null);
@@ -309,13 +374,20 @@ export function RoomPage({ token, onGoHome }: RoomPageProps) {
         clientRequestId: reuseReqId ?? generateClientRequestId('exp'),
         revision: (prev?.revision ?? 0) + 1,
       }));
+      return true;
     } catch (err) {
       if (err instanceof ApiError) {
         if (err.status === 403 && err.pinRequired) {
+          setActiveDraft(null);
+          setManualModal(null);
           setPhase('pin');
-          return;
+          return false;
         }
         if (err.isNetworkOrTimeout) {
+          if (fromSheet) {
+            setSheetError(err.message);
+            return false;
+          }
           const cid = reuseReqId ?? generateClientRequestId('parse');
           const updated = saveOfflineDraft(token, {
             id: cid,
@@ -326,16 +398,24 @@ export function RoomPage({ token, onGoHome }: RoomPageProps) {
             payload: { text, actorMemberId: actorMember.id, clientDate: getLocalDateString() },
           });
           setOfflineDrafts(updated);
-          showToast('网络中断，已存入本地草稿箱');
-          return;
+          showToast('网络中断，已暂存到本地草稿箱');
+          return false;
+        }
+        if (fromSheet) {
+          setSheetError(err.message);
+          return false;
         }
         if (err.fallbackManual || err.status === 503 || err.status === 429) {
           setParseFallbackBanner(err.message);
-          return;
+          return false;
         }
         showToast(err.message);
+        return false;
       } else {
-        setParseFallbackBanner('智能解析暂时不可用，已保留原文，可一键转手动记账');
+        const fallbackMsg = '智能解析暂时不可用，已保留原文，可一键转手动记账';
+        if (fromSheet) setSheetError('重新解析失败，请稍后重试或直接修改下方字段');
+        else setParseFallbackBanner(fallbackMsg);
+        return false;
       }
     } finally {
       setParsing(false);
@@ -407,6 +487,11 @@ export function RoomPage({ token, onGoHome }: RoomPageProps) {
       setManualModal(null);
       showToast(`已删除「${exp.title}」`);
     } catch (err) {
+      if (err instanceof ApiError && err.status === 403 && err.pinRequired) {
+        setManualModal(null);
+        setPhase('pin');
+        return;
+      }
       setSheetError(err instanceof ApiError ? err.message : '删除失败');
     } finally {
       setMutating(false);
@@ -423,6 +508,11 @@ export function RoomPage({ token, onGoHome }: RoomPageProps) {
       setVoiceText('');
       showToast('已记入独立还款记录，不污染消费图表');
     } catch (err) {
+      if (err instanceof ApiError && err.status === 403 && err.pinRequired) {
+        setActiveDraft(null);
+        setPhase('pin');
+        return;
+      }
       const msg = err instanceof ApiError ? err.message : '登记还款失败';
       if (activeDraft) setSheetError(msg);
       else showToast(msg);
@@ -450,6 +540,10 @@ export function RoomPage({ token, onGoHome }: RoomPageProps) {
       setSnapshot(res.snapshot);
       showToast('已撤销该笔还款记录');
     } catch (err) {
+      if (err instanceof ApiError && err.status === 403 && err.pinRequired) {
+        setPhase('pin');
+        return;
+      }
       showToast(err instanceof ApiError ? err.message : '撤销失败');
     } finally {
       setMutating(false);
@@ -465,6 +559,11 @@ export function RoomPage({ token, onGoHome }: RoomPageProps) {
       setSettingsOpen(false);
       showToast('行程设置已保存');
     } catch (err) {
+      if (err instanceof ApiError && err.status === 403 && err.pinRequired) {
+        setSettingsOpen(false);
+        setPhase('pin');
+        return;
+      }
       setSettingsError(err instanceof ApiError ? err.message : '保存设置失败');
     } finally {
       setMutating(false);
@@ -474,8 +573,12 @@ export function RoomPage({ token, onGoHome }: RoomPageProps) {
   const handleResendOfflineDraft = async (item: OfflineDraftItem) => {
     if (item.kind === 'parse') {
       const text = String(item.payload.text ?? '');
-      setOfflineDrafts(removeOfflineDraft(token, item.id));
-      await handleParseText(text, item.clientRequestId);
+      // Preserve text in voice box before attempting reparse so fallback manual never loses it
+      setVoiceText(text);
+      const ok = await handleParseText(text, item.clientRequestId);
+      if (ok) {
+        setOfflineDrafts(removeOfflineDraft(token, item.id));
+      }
       return;
     }
     setMutating(true);
@@ -485,6 +588,10 @@ export function RoomPage({ token, onGoHome }: RoomPageProps) {
       setOfflineDrafts(removeOfflineDraft(token, item.id));
       showToast('草稿已重发入账');
     } catch (err) {
+      if (err instanceof ApiError && err.status === 403 && err.pinRequired) {
+        setPhase('pin');
+        return;
+      }
       showToast(err instanceof ApiError ? err.message : '重发失败，请确认网络已恢复');
     } finally {
       setMutating(false);
@@ -641,7 +748,7 @@ export function RoomPage({ token, onGoHome }: RoomPageProps) {
       {toastMsg && (
         <div
           role="status"
-          className="fixed left-1/2 top-4 z-50 -translate-x-1/2 whitespace-nowrap rounded-full bg-[var(--ink-primary)] px-4 py-2 text-[13px] font-semibold text-white shadow-lg"
+          className="fixed left-1/2 top-4 z-50 max-w-[92vw] -translate-x-1/2 rounded-2xl bg-[var(--ink-primary)] px-4 py-2 text-center text-[13px] font-semibold text-white shadow-lg"
         >
           {toastMsg}
         </div>
@@ -671,10 +778,10 @@ export function RoomPage({ token, onGoHome }: RoomPageProps) {
             <button
               type="button"
               onClick={() => setIdentityPickerOpen(true)}
-              className="pressable mt-0.5 inline-flex items-center gap-1 text-[12px] font-bold text-[var(--accent)]"
+              className="pressable mt-0.5 inline-flex max-w-full items-center gap-1 text-[12px] font-bold text-[var(--accent)]"
             >
-              <span>当前身份：{actorMember.name}（我）</span>
-              <ChevronDown className="h-3.5 w-3.5" strokeWidth={2.2} />
+              <span className="truncate">当前身份：{actorMember.name}（我）</span>
+              <ChevronDown className="h-3.5 w-3.5 shrink-0" strokeWidth={2.2} />
             </button>
           </div>
         </div>
@@ -790,69 +897,71 @@ export function RoomPage({ token, onGoHome }: RoomPageProps) {
               </div>
             </div>
 
-            {/* Filter Row + Manual Refresh */}
-            <div className="no-scrollbar mb-3.5 flex items-center gap-2 overflow-x-auto pb-0.5">
-              <button
-                type="button"
-                onClick={() => {
-                  setOnlyMine(false);
-                  setFilterCategory('all');
-                  setFilterMemberId('all');
-                }}
-                className={`pressable shrink-0 rounded-full border px-3 py-1.5 text-[12.5px] font-bold ${
-                  !onlyMine && filterCategory === 'all' && filterMemberId === 'all'
-                    ? 'border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--accent)]'
-                    : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--ink-secondary)]'
-                }`}
-              >
-                全部 {snapshot.expenses.length} 笔
-              </button>
-              <button
-                type="button"
-                onClick={() => setOnlyMine((v) => !v)}
-                className={`pressable shrink-0 rounded-full border px-3 py-1.5 text-[12.5px] font-bold ${
-                  onlyMine
-                    ? 'border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--accent)]'
-                    : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--ink-secondary)]'
-                }`}
-              >
-                与我相关
-              </button>
-              {EXPENSE_CATEGORIES.map((cat) => (
-                <button
-                  key={cat}
-                  type="button"
-                  onClick={() => setFilterCategory((prev) => (prev === cat ? 'all' : cat))}
-                  className={`pressable shrink-0 rounded-full border px-3 py-1.5 text-[12.5px] font-bold ${
-                    filterCategory === cat
-                      ? 'border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--accent)]'
-                      : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--ink-secondary)]'
-                  }`}
-                >
-                  {cat}
-                </button>
-              ))}
-              <select
-                aria-label="按成员筛选"
-                value={filterMemberId}
-                onChange={(e) => setFilterMemberId(e.target.value)}
-                className="shrink-0 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 py-1.5 text-[12.5px] font-bold text-[var(--ink-secondary)]"
-              >
-                <option value="all">全部成员</option>
-                {snapshot.room.members.map((m) => (
-                  <option key={m.id} value={m.id}>
-                    {m.name}
-                  </option>
-                ))}
-              </select>
+            {/* Fixed Refresh + Scrollable Filter Row */}
+            <div className="mb-3.5 flex items-center gap-2">
               <button
                 type="button"
                 onClick={() => void loadLedger()}
                 aria-label="刷新同步"
-                className="pressable inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--ink-secondary)]"
+                className="pressable inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--ink-secondary)] shadow-2xs"
               >
                 <RefreshCw className={`h-3.5 w-3.5 ${refreshing ? 'animate-spin' : ''}`} />
               </button>
+              <div className="no-scrollbar flex min-w-0 flex-1 items-center gap-2 overflow-x-auto pb-0.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setOnlyMine(false);
+                    setFilterCategory('all');
+                    setFilterMemberId('all');
+                  }}
+                  className={`pressable shrink-0 rounded-full border px-3 py-1.5 text-[12.5px] font-bold ${
+                    !onlyMine && filterCategory === 'all' && filterMemberId === 'all'
+                      ? 'border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--accent)]'
+                      : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--ink-secondary)]'
+                  }`}
+                >
+                  全部 {snapshot.expenses.length} 笔
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setOnlyMine((v) => !v)}
+                  className={`pressable shrink-0 rounded-full border px-3 py-1.5 text-[12.5px] font-bold ${
+                    onlyMine
+                      ? 'border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--accent)]'
+                      : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--ink-secondary)]'
+                  }`}
+                >
+                  与我相关
+                </button>
+                {EXPENSE_CATEGORIES.map((cat) => (
+                  <button
+                    key={cat}
+                    type="button"
+                    onClick={() => setFilterCategory((prev) => (prev === cat ? 'all' : cat))}
+                    className={`pressable shrink-0 rounded-full border px-3 py-1.5 text-[12.5px] font-bold ${
+                      filterCategory === cat
+                        ? 'border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--accent)]'
+                        : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--ink-secondary)]'
+                    }`}
+                  >
+                    {cat}
+                  </button>
+                ))}
+                <select
+                  aria-label="按成员筛选"
+                  value={filterMemberId}
+                  onChange={(e) => setFilterMemberId(e.target.value)}
+                  className="shrink-0 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 py-1.5 text-[12.5px] font-bold text-[var(--ink-secondary)]"
+                >
+                  <option value="all">全部成员</option>
+                  {snapshot.room.members.map((m) => (
+                    <option key={m.id} value={m.id}>
+                      {m.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
             </div>
 
             {/* Expense List */}
@@ -971,6 +1080,8 @@ export function RoomPage({ token, onGoHome }: RoomPageProps) {
             room={snapshot.room}
             expenses={snapshot.expenses}
             actorMember={actorMember}
+            refreshing={refreshing}
+            onRefresh={() => void loadLedger()}
           />
         )}
 
@@ -980,6 +1091,8 @@ export function RoomPage({ token, onGoHome }: RoomPageProps) {
             snapshot={snapshot}
             actorMember={actorMember}
             submitting={mutating}
+            refreshing={refreshing}
+            onRefresh={() => void loadLedger()}
             onMarkSettled={handleMarkSettled}
             onCreatePartialSettlement={handleSubmitSettlement}
             onDeleteSettlement={handleDeleteSettlement}
@@ -989,22 +1102,13 @@ export function RoomPage({ token, onGoHome }: RoomPageProps) {
       </main>
 
       {/* Bottom Floating Voice Capsule + 3 Tabs */}
-      <div className="pointer-events-none fixed bottom-0 left-1/2 z-30 flex w-full max-w-[430px] -translate-x-1/2 flex-col gap-2.5 bg-gradient-to-t from-[var(--bg-canvas)] via-[var(--bg-canvas)]/95 to-transparent px-3.5 pb-3 pt-4">
+      <div className="pointer-events-none fixed bottom-0 left-1/2 z-30 flex w-full max-w-[430px] -translate-x-1/2 flex-col gap-2.5 bg-gradient-to-t from-[var(--bg-canvas)] via-[var(--bg-canvas)]/95 to-transparent px-3.5 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-4">
         {parseFallbackBanner && (
           <div className="pointer-events-auto flex items-center justify-between gap-2 rounded-[14px] border border-[var(--warn-border)] bg-[var(--warn-soft)] px-3 py-2 text-[12.5px] shadow-sm">
             <span className="min-w-0 flex-1 font-semibold text-[var(--warn)]">
               {parseFallbackBanner}
             </span>
             <div className="flex shrink-0 items-center gap-1.5">
-              {!snapshot.room.llmConfigured && (
-                <button
-                  type="button"
-                  onClick={() => setAiModalOpen(true)}
-                  className="pressable rounded-lg border border-[var(--accent-border)] bg-[var(--bg-surface)] px-2 py-1 text-[12px] font-bold text-[var(--accent)]"
-                >
-                  配置 AI
-                </button>
-              )}
               <button
                 type="button"
                 onClick={() => {
@@ -1012,7 +1116,7 @@ export function RoomPage({ token, onGoHome }: RoomPageProps) {
                   setSheetError(null);
                   setManualModal({
                     mode: 'create',
-                    initialText: voiceText,
+                    initialText: voiceInputRef.current?.value ?? voiceText,
                     clientRequestId: generateClientRequestId('exp'),
                   });
                 }}
@@ -1044,6 +1148,7 @@ export function RoomPage({ token, onGoHome }: RoomPageProps) {
             inputRef={voiceInputRef}
             rows={1}
             maxHeightPx={104}
+            disabled={parsing}
             value={voiceText}
             onValueChange={setVoiceText}
             onSubmitText={(text) => {
@@ -1053,13 +1158,14 @@ export function RoomPage({ token, onGoHome }: RoomPageProps) {
             autoSubmitEnabled={
               Boolean(snapshot.room.llmConfigured) && !parsing && !activeDraft && !manualModal
             }
-            autoSubmitDelayMs={1800}
-            minAutoSubmitLength={4}
+            autoSubmitDelayMs={2600}
+            minAutoSubmitLength={6}
+            autoSubmitPattern={/[0-9一二两三四五六七八九十百千万]/}
             cancelSignal={autoParseCancelTick}
             maxLength={500}
             placeholder="说一句记账：买水 260 日元…"
             ariaLabel="语音或一句话记账输入框"
-            className="min-w-0 flex-1 resize-none bg-transparent py-1.5 text-[14px] font-medium leading-snug text-[var(--ink-primary)] placeholder:text-[var(--ink-muted)] outline-none"
+            className="min-w-0 flex-1 resize-none bg-transparent py-1.5 text-[14px] font-medium leading-snug text-[var(--ink-primary)] placeholder:text-[var(--ink-muted)] outline-none disabled:opacity-60"
           />
           <button
             type="button"
@@ -1136,7 +1242,7 @@ export function RoomPage({ token, onGoHome }: RoomPageProps) {
           aria-label="切换当前身份"
         >
           <div
-            className="w-full max-w-[430px] rounded-t-[24px] bg-[var(--bg-surface)] px-5 pb-6 pt-3 shadow-[var(--shadow-sheet)]"
+            className="w-full max-w-[430px] rounded-t-[24px] bg-[var(--bg-surface)] px-5 pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-3 shadow-[var(--shadow-sheet)]"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="mx-auto mb-3 h-1 w-9 rounded-full bg-[var(--border-strong)]" />
@@ -1188,7 +1294,7 @@ export function RoomPage({ token, onGoHome }: RoomPageProps) {
             setActiveDraft(null);
             setSheetError(null);
           }}
-          onReparse={(newText) => void handleParseText(newText, activeDraft.clientRequestId)}
+          onReparse={(newText) => void handleParseText(newText, activeDraft.clientRequestId, true)}
           onSubmitExpense={(payload, label) => void handleSubmitExpense(payload, label, 'create')}
           onSubmitSettlement={(payload) => void handleSubmitSettlement(payload)}
         />
@@ -1226,21 +1332,6 @@ export function RoomPage({ token, onGoHome }: RoomPageProps) {
           onClose={() => setSettingsOpen(false)}
           onSave={(payload) => void handleSaveSettings(payload)}
           onCopyLink={() => void handleCopyShareLink()}
-          onOpenAiConfig={() => {
-            setSettingsOpen(false);
-            setAiModalOpen(true);
-          }}
-        />
-      )}
-
-      {/* AI Key Config Modal */}
-      {aiModalOpen && (
-        <AiConfigModal
-          onClose={() => setAiModalOpen(false)}
-          onStatusChange={() => {
-            setParseFallbackBanner(null);
-            void loadLedger(true);
-          }}
         />
       )}
     </div>

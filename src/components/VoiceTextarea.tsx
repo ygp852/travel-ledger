@@ -8,6 +8,7 @@ export interface VoiceTextareaProps {
   autoSubmitEnabled?: boolean;
   autoSubmitDelayMs?: number;
   minAutoSubmitLength?: number;
+  autoSubmitPattern?: RegExp;
   onAutoCountdownChange?: (counting: boolean) => void;
   cancelSignal?: number;
   inputRef?: RefObject<HTMLTextAreaElement | null>;
@@ -33,6 +34,7 @@ export function VoiceTextarea({
   autoSubmitEnabled = false,
   autoSubmitDelayMs = 1800,
   minAutoSubmitLength = 4,
+  autoSubmitPattern,
   onAutoCountdownChange,
   cancelSignal = 0,
   inputRef,
@@ -72,6 +74,7 @@ export function VoiceTextarea({
       if (!autoSubmitEnabled || disabled || isComposingRef.current) return;
       const trimmed = rawText.trim();
       if (trimmed.length < minAutoSubmitLength) return;
+      if (autoSubmitPattern && !autoSubmitPattern.test(trimmed)) return;
       if (trimmed === lastAutoSubmittedRef.current) return;
 
       onAutoCountdownChange?.(true);
@@ -82,6 +85,7 @@ export function VoiceTextarea({
         if (
           !isComposingRef.current &&
           latest.length >= minAutoSubmitLength &&
+          (!autoSubmitPattern || autoSubmitPattern.test(latest)) &&
           latest !== lastAutoSubmittedRef.current
         ) {
           lastAutoSubmittedRef.current = latest;
@@ -92,6 +96,7 @@ export function VoiceTextarea({
     [
       autoSubmitDelayMs,
       autoSubmitEnabled,
+      autoSubmitPattern,
       clearTimer,
       disabled,
       elRef,
