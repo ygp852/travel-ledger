@@ -8,3 +8,6 @@ data/
 *.db-shm
 playwright-report/
 test-results/
+android/
+icons-generated/
+release-apks/

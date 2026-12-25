@@ -14,6 +14,8 @@
     "test:benchmark": "tsx tests/benchmark/run-benchmark.ts"
   },
   "dependencies": {
+    "@capacitor/android": "^6.2.4",
+    "@capacitor/core": "^6.2.4",
     "@hono/node-server": "2.1.13",
     "better-sqlite3": "^11.10.0",
     "drizzle-orm": "0.45.4",
@@ -27,6 +29,7 @@
     "zod": "4.6.7"
   },
   "devDependencies": {
+    "@capacitor/cli": "^6.2.4",
     "@playwright/test": "1.66.1",
     "@tailwindcss/vite": "4.3.5",
     "@types/better-sqlite3": "^7.6.13",

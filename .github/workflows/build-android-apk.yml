@@ -1,0 +1,120 @@
+name: Build 老杨旅行记账 Android APK
+
+on:
+  workflow_dispatch:
+    inputs:
+      live_url:
+        description: '在线自动更新网址（默认指向老杨腾讯云服务器）'
+        required: false
+        default: 'http://124.220.175.49/travel/'
+  push:
+    branches:
+      - main
+    paths:
+      - 'package.json'
+      - 'capacitor.config.json'
+      - 'version.json'
+      - 'public/icon-*.png'
+      - 'scripts/apply-android-icons.mjs'
+      - '.github/workflows/build-android-apk.yml'
+
+permissions:
+  contents: write
+
+jobs:
+  build-apk:
+    name: Build 老杨旅行记账 Android APK
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Setup Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Setup Gradle cache
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Install dependencies
+        env:
+          PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
+        run: npm install --no-audit --no-fund
+
+      - name: Generate adaptive foreground icon with safe-zone padding
+        run: |
+          python3 -m pip install --quiet pillow
+          python3 - << 'PY'
+          from pathlib import Path
+          from PIL import Image
+
+          src = Image.open("public/icon-512.png").convert("RGBA")
+          out_dir = Path("icons-generated")
+          out_dir.mkdir(parents=True, exist_ok=True)
+
+          # Adaptive icon foreground with warm-paper safe-zone padding (~72% inner artwork)
+          canvas = Image.new("RGBA", (512, 512), (245, 243, 238, 255))
+          inner_size = 372
+          inner = src.resize((inner_size, inner_size), Image.Resampling.LANCZOS)
+          offset = (512 - inner_size) // 2
+          canvas.paste(inner, (offset, offset), inner)
+          canvas.save(out_dir / "icon-foreground-512.png", "PNG")
+          print("Generated adaptive foreground PNG successfully")
+          PY
+
+      - name: Build LaoYangTravelLedger.apk
+        env:
+          CAP_LIVE_URL: ${{ github.event.inputs.live_url || 'http://124.220.175.49/travel/' }}
+          ANDROID_VERSION_CODE: ${{ github.run_number }}
+        run: |
+          APP_VERSION=$(node -p "require('./version.json').version || '1.0.0'")
+          export ANDROID_VERSION_NAME="$APP_VERSION"
+
+          node -e '
+            const fs = require("node:fs");
+            const cfg = JSON.parse(fs.readFileSync("capacitor.config.json", "utf8"));
+            cfg.server = cfg.server || {};
+            cfg.server.url = process.env.CAP_LIVE_URL;
+            fs.writeFileSync("capacitor.config.json", JSON.stringify(cfg, null, 2) + "\n");
+          '
+
+          VITE_BASE_PATH=/travel/ npm run build
+          npx cap telemetry off
+          rm -rf android
+          npx cap add android
+          node scripts/apply-android-icons.mjs
+          npx cap sync android
+
+          cd android
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon
+          cd ..
+
+          mkdir -p release-apks
+          APK_FILE=$(ls android/app/build/outputs/apk/debug/*.apk | head -n 1)
+          cp "$APK_FILE" release-apks/LaoYangTravelLedger.apk
+          ls -lh release-apks/LaoYangTravelLedger.apk
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: laoyang-travel-ledger-apk
+          path: release-apks/LaoYangTravelLedger.apk
+          retention-days: 30
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          APP_VERSION=$(node -p "require('./version.json').version || '1.0.0'")
+          TAG="apk-v${APP_VERSION}-b${GITHUB_RUN_NUMBER}"
+          gh release create "$TAG" release-apks/LaoYangTravelLedger.apk \
+            --title "老杨旅行记账 Android 安装包 (${TAG})" \
+            --notes "直连老杨腾讯云服务器（http://124.220.175.49/travel/）的独立安卓安装包，内置版本 C 日系旅行手账老杨卡通桌面图标，支持多人联机同步与后续自动热更新，无需重装。"

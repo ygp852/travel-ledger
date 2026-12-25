@@ -1,0 +1,20 @@
+{
+  "appId": "com.laoyang.travelledger",
+  "appName": "老杨旅行记账",
+  "webDir": "dist",
+  "backgroundColor": "#F3F5F8",
+  "android": {
+    "backgroundColor": "#F3F5F8",
+    "allowMixedContent": true,
+    "captureInput": true,
+    "webContentsDebuggingEnabled": false
+  },
+  "server": {
+    "url": "http://124.220.175.49/travel/",
+    "cleartext": true,
+    "androidScheme": "http",
+    "allowNavigation": [
+      "124.220.175.49"
+    ]
+  }
+}
