@@ -63,15 +63,23 @@ export function HomeCreatePage({ onRoomCreated, onOpenRoom }: HomeCreatePageProp
   const [aiParseError, setAiParseError] = useState<string | null>(null);
 
   useEffect(() => {
-    void api
-      .getAiConfig()
-      .then((res) => setAiConfigured(res.config.configured))
-      .catch(() => {})
-      .finally(() => setAiConfigLoaded(true));
-    void api
-      .listRooms()
-      .then((res) => setRoomsList(res.rooms))
-      .catch(() => {});
+    const refreshHome = () => {
+      void api
+        .getAiConfig()
+        .then((res) => setAiConfigured(res.config.configured))
+        .catch(() => {})
+        .finally(() => setAiConfigLoaded(true));
+      void api
+        .listRooms()
+        .then((res) => setRoomsList(res.rooms))
+        .catch(() => {});
+    };
+    refreshHome();
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') refreshHome();
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => document.removeEventListener('visibilitychange', onVisible);
   }, []);
 
   const topForeign = BUILTIN_CURRENCIES.filter((c) => c.code !== baseCurrency).slice(0, 8);
@@ -222,7 +230,7 @@ export function HomeCreatePage({ onRoomCreated, onOpenRoom }: HomeCreatePageProp
               <div className="text-[11px] font-bold tracking-[0.06em] text-[var(--accent)]">
                 TRAVEL LEDGER
               </div>
-              <h1 className="text-[24px] font-extrabold leading-tight tracking-tight text-[var(--ink-primary)]">
+              <h1 className="whitespace-nowrap text-[21px] font-extrabold leading-tight tracking-tight text-[var(--ink-primary)]">
                 老杨旅行记账
               </h1>
             </div>
