@@ -40,7 +40,7 @@ test.describe('Travel Ledger L1 + L2 Real Browser E2E & Visual Evidence', () => 
 
     // ==================== SMOKE-01 & P01 建房首页 ====================
     await page.goto(baseURL!);
-    await expect(page.getByRole('heading', { name: '开一本新旅行账本' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: '老杨旅行记账' })).toBeVisible();
     await page.getByRole('button', { name: '填入示例' }).click();
     await page.screenshot({ path: path.join(VISUAL_DIR, 'l2-create.png') });
 

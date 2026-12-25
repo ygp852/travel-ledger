@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { BUILTIN_CURRENCIES } from '@shared/currencies';
-import { KeyRound, Plane, Plus, Trash2 } from 'lucide-react';
+import { KeyRound, Plus, Trash2 } from 'lucide-react';
+import laoyangAvatar from '../assets/avatar-laoyang.jpg';
 import { AiConfigModal } from '../components/AiConfigModal';
 import { ApiError, api } from '../lib/api';
 import { saveActorMemberId } from '../lib/drafts';
@@ -107,15 +108,24 @@ export function HomeCreatePage({ onRoomCreated }: HomeCreatePageProps) {
 
   return (
     <div className="mx-auto flex min-h-dvh w-full max-w-[430px] flex-col px-5 pb-10 pt-8">
-      <div className="mb-6 flex items-start justify-between">
-        <div>
-          <div className="mb-3 inline-flex h-11 w-11 items-center justify-center rounded-[14px] bg-[var(--accent-solid)] text-[var(--accent-on)]">
-            <Plane className="h-5 w-5" strokeWidth={2} />
+      <div className="mb-6 flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <div className="mb-3 flex items-center gap-3">
+            <img
+              src={laoyangAvatar}
+              alt="老杨旅行记账"
+              className="h-14 w-14 shrink-0 rounded-[16px] border border-[var(--border-subtle)] bg-[#F5F3EE] object-cover shadow-[var(--shadow-card)]"
+            />
+            <div className="min-w-0">
+              <div className="text-[11px] font-bold tracking-[0.06em] text-[var(--accent)]">
+                TRAVEL LEDGER
+              </div>
+              <h1 className="text-[24px] font-extrabold leading-tight tracking-tight text-[var(--ink-primary)]">
+                老杨旅行记账
+              </h1>
+            </div>
           </div>
-          <h1 className="text-[26px] font-extrabold leading-tight tracking-tight text-[var(--ink-primary)]">
-            开一本新旅行账本
-          </h1>
-          <p className="mt-1.5 text-[14px] text-[var(--ink-secondary)]">
+          <p className="text-[13.5px] text-[var(--ink-secondary)]">
             免注册发链接联机记账，语音一句话自动拆账抵扣
           </p>
         </div>

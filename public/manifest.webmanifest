@@ -1,0 +1,21 @@
+{
+  "name": "老杨旅行记账",
+  "short_name": "老杨旅行记账",
+  "description": "免注册发链接联机记账，语音一句话自动拆账抵扣",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#F3F5F8",
+  "theme_color": "#F3F5F8",
+  "icons": [
+    {
+      "src": "./icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "./icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}

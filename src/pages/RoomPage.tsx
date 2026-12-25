@@ -18,7 +18,6 @@ import {
   Lock,
   Mic,
   PieChart as PieChartIcon,
-  Plane,
   RefreshCw,
   Send,
   Settings,
@@ -26,6 +25,7 @@ import {
   Trash2,
   WifiOff,
 } from 'lucide-react';
+import laoyangAvatar from '../assets/avatar-laoyang.jpg';
 import { AiConfigModal } from '../components/AiConfigModal';
 import { AnalyticsTab } from '../components/AnalyticsTab';
 import { ConfirmSheet } from '../components/ConfirmSheet';
@@ -251,8 +251,8 @@ export function RoomPage({ token, onGoHome }: RoomPageProps) {
     if (!snapshot) return;
     const url = `${window.location.origin}${appPath(`/r/${snapshot.room.id}`)}`;
     const text = snapshot.room.hasPin
-      ? `【${snapshot.room.name}】一起来记账：${url}（需输入 4 位房间口令）`
-      : `【${snapshot.room.name}】一起来记账：${url}`;
+      ? `【老杨旅行记账 · ${snapshot.room.name}】一起来记账：${url}（需输入 4 位房间口令）`
+      : `【老杨旅行记账 · ${snapshot.room.name}】一起来记账：${url}`;
     try {
       await navigator.clipboard.writeText(text);
     } catch {
@@ -550,8 +550,13 @@ export function RoomPage({ token, onGoHome }: RoomPageProps) {
   if (phase === 'claim' && snapshot) {
     return (
       <div className="mx-auto flex min-h-dvh w-full max-w-[430px] flex-col px-5 pb-10 pt-10">
-        <div className="mb-3 inline-flex h-11 w-11 items-center justify-center rounded-[14px] bg-[var(--accent-solid)] text-[var(--accent-on)]">
-          <Plane className="h-5 w-5" strokeWidth={2} />
+        <div className="mb-3 flex items-center gap-3">
+          <img
+            src={laoyangAvatar}
+            alt="老杨旅行记账"
+            className="h-12 w-12 shrink-0 rounded-[14px] border border-[var(--border-subtle)] bg-[#F5F3EE] object-cover shadow-[var(--shadow-card)]"
+          />
+          <span className="text-[12px] font-bold text-[var(--accent)]">老杨旅行记账</span>
         </div>
         <h1 className="text-[26px] font-extrabold tracking-tight text-[var(--ink-primary)]">
           {snapshot.room.name}
@@ -607,19 +612,26 @@ export function RoomPage({ token, onGoHome }: RoomPageProps) {
       )}
 
       {/* Top Header (<= 2 icon actions) */}
-      <header className="sticky top-0 z-20 flex items-center justify-between bg-[var(--bg-canvas)]/95 px-5 pb-3 pt-4 backdrop-blur-xs">
-        <div className="min-w-0">
-          <h1 className="truncate text-[20px] font-extrabold leading-tight tracking-tight text-[var(--ink-primary)]">
-            {snapshot.room.name}
-          </h1>
-          <button
-            type="button"
-            onClick={() => setIdentityPickerOpen(true)}
-            className="pressable mt-0.5 inline-flex items-center gap-1 text-[12.5px] font-bold text-[var(--accent)]"
-          >
-            <span>当前身份：{actorMember.name}（我）</span>
-            <ChevronDown className="h-3.5 w-3.5" strokeWidth={2.2} />
-          </button>
+      <header className="sticky top-0 z-20 flex items-center justify-between gap-2 bg-[var(--bg-canvas)]/95 px-5 pb-3 pt-4 backdrop-blur-xs">
+        <div className="flex min-w-0 items-center gap-2.5">
+          <img
+            src={laoyangAvatar}
+            alt="老杨旅行记账"
+            className="h-10 w-10 shrink-0 rounded-[12px] border border-[var(--border-subtle)] bg-[#F5F3EE] object-cover shadow-2xs"
+          />
+          <div className="min-w-0">
+            <h1 className="truncate text-[19px] font-extrabold leading-tight tracking-tight text-[var(--ink-primary)]">
+              {snapshot.room.name}
+            </h1>
+            <button
+              type="button"
+              onClick={() => setIdentityPickerOpen(true)}
+              className="pressable mt-0.5 inline-flex items-center gap-1 text-[12.5px] font-bold text-[var(--accent)]"
+            >
+              <span>当前身份：{actorMember.name}（我）</span>
+              <ChevronDown className="h-3.5 w-3.5" strokeWidth={2.2} />
+            </button>
+          </div>
         </div>
 
         <div className="flex shrink-0 items-center gap-2">
