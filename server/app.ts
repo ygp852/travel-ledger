@@ -313,12 +313,14 @@ export function createApp(options: CreateAppOptions = {}): AppInstance {
     return { room: roomMeta, expenses, settlements, fx, balances, transfers };
   };
 
+  const roomCookieName = (roomId: string) => `${ROOM_COOKIE_NAME}_${roomId.slice(0, 10)}`;
+
   const issueRoomCookie = async (c: Context, roomId: string, pinVersion: number) => {
     const jwt = await signRoomSession(config.sessionSecret, { roomId, pinVersion });
-    setCookie(c, ROOM_COOKIE_NAME, jwt, {
+    setCookie(c, roomCookieName(roomId), jwt, {
       httpOnly: true,
       sameSite: 'Lax',
-      path: `/api/rooms/${roomId}`,
+      path: '/',
       maxAge: 60 * 60 * 24 * 30,
     });
   };
@@ -332,7 +334,7 @@ export function createApp(options: CreateAppOptions = {}): AppInstance {
       return { response: c.json({ error: '房间不存在或链接有误' }, 404) };
     }
     if (room.pin_hash) {
-      const rawCookie = getCookie(c, ROOM_COOKIE_NAME);
+      const rawCookie = getCookie(c, roomCookieName(roomId));
       const session = rawCookie
         ? await verifyRoomSession(config.sessionSecret, rawCookie)
         : null;

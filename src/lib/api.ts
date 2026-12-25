@@ -5,6 +5,7 @@ import type {
   RoomMetaDTO,
   SettlementDTO,
 } from '@shared/schema';
+import { apiUrl } from './base';
 
 export class ApiError extends Error {
   status: number;
@@ -49,7 +50,7 @@ async function requestJson<T>(
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
-    const res = await fetch(url, {
+    const res = await fetch(apiUrl(url), {
       ...rest,
       credentials: 'same-origin',
       signal: controller.signal,

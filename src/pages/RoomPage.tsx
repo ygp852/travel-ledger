@@ -33,6 +33,7 @@ import { ManualSheet } from '../components/ManualSheet';
 import { SettingsDrawer } from '../components/SettingsDrawer';
 import { SettlementTab } from '../components/SettlementTab';
 import { ApiError, api, generateClientRequestId } from '../lib/api';
+import { appPath } from '../lib/base';
 import {
   loadActorMemberId,
   loadOfflineDrafts,
@@ -248,7 +249,7 @@ export function RoomPage({ token, onGoHome }: RoomPageProps) {
 
   const handleCopyShareLink = async () => {
     if (!snapshot) return;
-    const url = `${window.location.origin}/r/${snapshot.room.id}`;
+    const url = `${window.location.origin}${appPath(`/r/${snapshot.room.id}`)}`;
     const text = snapshot.room.hasPin
       ? `【${snapshot.room.name}】一起来记账：${url}（需输入 4 位房间口令）`
       : `【${snapshot.room.name}】一起来记账：${url}`;

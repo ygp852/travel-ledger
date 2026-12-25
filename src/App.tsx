@@ -1,9 +1,11 @@
 import { useEffect, useState } from 'react';
+import { appPath, stripBasePath } from './lib/base';
 import { HomeCreatePage } from './pages/HomeCreatePage';
 import { RoomPage } from './pages/RoomPage';
 
 function extractRoomToken(pathname: string): string | null {
-  const match = pathname.match(/^\/r\/([^/]+)\/?$/);
+  const localPath = stripBasePath(pathname);
+  const match = localPath.match(/^\/r\/([^/]+)\/?$/);
   return match ? decodeURIComponent(match[1]) : null;
 }
 
@@ -16,9 +18,10 @@ export function App() {
     return () => window.removeEventListener('popstate', onPop);
   }, []);
 
-  const navigate = (nextPath: string) => {
-    window.history.pushState({}, '', nextPath);
-    setPathname(nextPath);
+  const navigate = (nextLocalPath: string) => {
+    const full = appPath(nextLocalPath);
+    window.history.pushState({}, '', full);
+    setPathname(full);
   };
 
   const token = extractRoomToken(pathname);
