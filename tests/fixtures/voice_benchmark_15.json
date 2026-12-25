@@ -1,0 +1,149 @@
+{
+  "description": "RULE-12 15 句真实旅行中文口语自动化基准测试集（按句计分：金额/币种/付款人/分摊模式与参与人及加项全对才计命中）",
+  "clientDate": "2026-12-24",
+  "room": {
+    "baseCurrency": "CNY",
+    "defaultCurrency": "JPY",
+    "commonCurrencies": ["JPY", "USD", "THB"],
+    "members": [
+      { "id": "m1", "name": "林屿", "aliases": ["阿屿"], "sortOrder": 0 },
+      { "id": "m2", "name": "王明", "aliases": ["老王"], "sortOrder": 1 },
+      { "id": "m3", "name": "周小李", "aliases": ["小李"], "sortOrder": 2 },
+      { "id": "m4", "name": "陈美琪", "aliases": ["小美"], "sortOrder": 3 }
+    ]
+  },
+  "cases": [
+    {
+      "id": "B01",
+      "actorMemberId": "m1",
+      "text": "全家买了两瓶矿泉水 260 日元，我付的，大家平分",
+      "expected": { "intent": "expense", "origAmountMinor": 260, "origCurrency": "JPY", "payerId": "m1", "splitMode": "equal_all" }
+    },
+    {
+      "id": "B02",
+      "actorMemberId": "m1",
+      "text": "晚饭我刷了 8600 日元，老王多喝了一杯 1200 日元的酒，剩下的我们四个平分",
+      "expected": {
+        "intent": "expense",
+        "origAmountMinor": 8600,
+        "origCurrency": "JPY",
+        "payerId": "m1",
+        "splitMode": "mixed",
+        "extraItems": [{ "memberId": "m2", "origAmountMinor": 1200 }],
+        "sharedMemberIds": ["m1", "m2", "m3", "m4"]
+      }
+    },
+    {
+      "id": "B03",
+      "actorMemberId": "m1",
+      "text": "我自己买了张涩谷黑胶唱片 4500 日元，不算公账",
+      "expected": { "intent": "expense", "origAmountMinor": 4500, "origCurrency": "JPY", "payerId": "m1", "splitMode": "personal_self" }
+    },
+    {
+      "id": "B04",
+      "actorMemberId": "m2",
+      "text": "我帮小美代买了一套药妆 200 块人民币",
+      "expected": { "intent": "expense", "origAmountMinor": 20000, "origCurrency": "CNY", "payerId": "m2", "splitMode": "personal_for_other", "beneficiaryId": "m4" }
+    },
+    {
+      "id": "B05",
+      "actorMemberId": "m1",
+      "text": "昨天打车去浅草寺花了 3200 日元，小李付的，除了老王以外我们三个人 A",
+      "expected": {
+        "intent": "expense",
+        "occurredOn": "2026-12-23",
+        "origAmountMinor": 3200,
+        "origCurrency": "JPY",
+        "payerId": "m3",
+        "splitMode": "equal_subset",
+        "sharedMemberIds": ["m1", "m3", "m4"]
+      }
+    },
+    {
+      "id": "B06",
+      "actorMemberId": "m1",
+      "text": "新宿温泉酒店两晚 3200 人民币，我刷卡垫的，四个人平摊",
+      "expected": { "intent": "expense", "origAmountMinor": 320000, "origCurrency": "CNY", "payerId": "m1", "splitMode": "equal_all" }
+    },
+    {
+      "id": "B07",
+      "actorMemberId": "m3",
+      "text": "刚才在机场买咖啡一共 100 块人民币，我付的，我 40 老王 30 小美 30",
+      "expected": {
+        "intent": "expense",
+        "origAmountMinor": 10000,
+        "origCurrency": "CNY",
+        "payerId": "m3",
+        "splitMode": "exact",
+        "exactSplits": [
+          { "memberId": "m3", "origAmountMinor": 4000 },
+          { "memberId": "m2", "origAmountMinor": 3000 },
+          { "memberId": "m4", "origAmountMinor": 3000 }
+        ]
+      }
+    },
+    {
+      "id": "B08",
+      "actorMemberId": "m2",
+      "text": "免税店刷了 120 美元买伴手礼，我付的，我和林屿两个人平分",
+      "expected": {
+        "intent": "expense",
+        "origAmountMinor": 12000,
+        "origCurrency": "USD",
+        "payerId": "m2",
+        "splitMode": "equal_subset",
+        "sharedMemberIds": ["m1", "m2"]
+      }
+    },
+    {
+      "id": "B09",
+      "actorMemberId": "m4",
+      "text": "曼谷夜市吃海鲜 2400 泰铢，我付的，全员平分",
+      "expected": { "intent": "expense", "origAmountMinor": 240000, "origCurrency": "THB", "payerId": "m4", "splitMode": "equal_all" }
+    },
+    {
+      "id": "B10",
+      "actorMemberId": "m3",
+      "text": "我刚微信转给林屿 300 块还账了",
+      "expected": { "intent": "settlement", "fromMemberId": "m3", "toMemberId": "m1", "baseAmountMinor": 30000 }
+    },
+    {
+      "id": "B11",
+      "actorMemberId": "m1",
+      "text": "昨晚老王付了拉面 4800 日元，四个人平分",
+      "expected": { "intent": "expense", "occurredOn": "2026-12-23", "origAmountMinor": 4800, "origCurrency": "JPY", "payerId": "m2", "splitMode": "equal_all" }
+    },
+    {
+      "id": "B12",
+      "actorMemberId": "m4",
+      "text": "迪士尼门票 36000 日元，小李付的，大家 AA",
+      "expected": { "intent": "expense", "origAmountMinor": 36000, "origCurrency": "JPY", "payerId": "m3", "splitMode": "equal_all" }
+    },
+    {
+      "id": "B13",
+      "actorMemberId": "m1",
+      "text": "烤肉花了 15000 日元老王付的，小美单独加了份 3000 日元的和牛，其余四人平分",
+      "expected": {
+        "intent": "expense",
+        "origAmountMinor": 15000,
+        "origCurrency": "JPY",
+        "payerId": "m2",
+        "splitMode": "mixed",
+        "extraItems": [{ "memberId": "m4", "origAmountMinor": 3000 }],
+        "sharedMemberIds": ["m1", "m2", "m3", "m4"]
+      }
+    },
+    {
+      "id": "B14",
+      "actorMemberId": "m2",
+      "text": "前天我自己在便利店买了 550 日元早餐",
+      "expected": { "intent": "expense", "occurredOn": "2026-12-22", "origAmountMinor": 550, "origCurrency": "JPY", "payerId": "m2", "splitMode": "personal_self" }
+    },
+    {
+      "id": "B15",
+      "actorMemberId": "m1",
+      "text": "老王刚刚还了我 500 块人民币结清一部分",
+      "expected": { "intent": "settlement", "fromMemberId": "m2", "toMemberId": "m1", "baseAmountMinor": 50000 }
+    }
+  ]
+}

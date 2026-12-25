@@ -1,0 +1,52 @@
+@import "tailwindcss";
+@import "../output/tokens.css";
+
+* {
+  box-sizing: border-box;
+  -webkit-tap-highlight-color: transparent;
+}
+
+body {
+  margin: 0;
+  min-height: 100dvh;
+  background: var(--bg-canvas);
+  color: var(--ink-primary);
+  font-family: var(--font-sans);
+}
+
+.no-scrollbar {
+  scrollbar-width: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+/* Signature boarding-pass cutout divider */
+.ticket-tear {
+  position: relative;
+  height: 22px;
+  display: flex;
+  align-items: center;
+  background: var(--bg-surface);
+}
+.ticket-tear::before,
+.ticket-tear::after {
+  content: "";
+  position: absolute;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--ticket-notch);
+  top: 1px;
+}
+.ticket-tear::before {
+  left: -10px;
+}
+.ticket-tear::after {
+  right: -10px;
+}
+.ticket-dash {
+  width: 100%;
+  margin: 0 18px;
+  border-top: 1.5px dashed var(--ticket-dash);
+}
