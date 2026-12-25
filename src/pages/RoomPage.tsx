@@ -32,6 +32,7 @@ import { ConfirmSheet } from '../components/ConfirmSheet';
 import { ManualSheet } from '../components/ManualSheet';
 import { SettingsDrawer } from '../components/SettingsDrawer';
 import { SettlementTab } from '../components/SettlementTab';
+import { VoiceTextarea } from '../components/VoiceTextarea';
 import { ApiError, api, generateClientRequestId } from '../lib/api';
 import { appPath } from '../lib/base';
 import {
@@ -79,6 +80,9 @@ export function RoomPage({ token, onGoHome }: RoomPageProps) {
   // Voice / Parse bar state
   const [voiceText, setVoiceText] = useState('');
   const [parsing, setParsing] = useState(false);
+  const [autoParseCounting, setAutoParseCounting] = useState(false);
+  const [autoParseCancelTick, setAutoParseCancelTick] = useState(0);
+  const voiceInputRef = useRef<HTMLTextAreaElement | null>(null);
   const [parseFallbackBanner, setParseFallbackBanner] = useState<string | null>(null);
   const [activeDraft, setActiveDraft] = useState<{
     draft: ParsedDraftDTO;
@@ -973,33 +977,69 @@ export function RoomPage({ token, onGoHome }: RoomPageProps) {
           </div>
         )}
 
+        {autoParseCounting && !parsing && (
+          <div className="pointer-events-auto flex items-center justify-between rounded-[12px] border border-[var(--accent-border)] bg-[var(--accent-soft)] px-3 py-1.5 text-[12px] font-bold text-[var(--accent)] shadow-xs">
+            <span>说完停顿，即将自动识别记账…</span>
+            <button
+              type="button"
+              onClick={() => setAutoParseCancelTick((n) => n + 1)}
+              className="underline"
+            >
+              取消
+            </button>
+          </div>
+        )}
+
         <form
           onSubmit={(e) => {
             e.preventDefault();
-            void handleParseText(voiceText);
+            setAutoParseCancelTick((n) => n + 1);
+            void handleParseText(voiceInputRef.current?.value ?? voiceText);
           }}
-          className="pointer-events-auto flex items-center gap-2 rounded-[22px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] py-1.5 pl-3.5 pr-1.5 shadow-[var(--shadow-float)]"
+          className="pointer-events-auto flex items-end gap-2 rounded-[22px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] py-1.5 pl-3 pr-1.5 shadow-[var(--shadow-float)]"
         >
-          <Mic className="h-[18px] w-[18px] shrink-0 text-[var(--accent)]" strokeWidth={2} />
-          <input
+          <button
+            type="button"
+            onClick={() => voiceInputRef.current?.focus()}
+            aria-label="聚焦语音记账输入框"
+            className="mb-1.5 inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[var(--accent)]"
+          >
+            <Mic className="h-[18px] w-[18px]" strokeWidth={2} />
+          </button>
+          <VoiceTextarea
+            inputRef={voiceInputRef}
+            rows={1}
+            maxHeightPx={104}
             value={voiceText}
-            onChange={(e) => setVoiceText(e.target.value)}
+            onValueChange={setVoiceText}
+            onSubmitText={(text) => {
+              setAutoParseCancelTick((n) => n + 1);
+              void handleParseText(text);
+            }}
+            autoSubmitEnabled={
+              Boolean(snapshot.room.llmConfigured) && !parsing && !activeDraft && !manualModal
+            }
+            autoSubmitDelayMs={1800}
+            minAutoSubmitLength={4}
+            onAutoCountdownChange={setAutoParseCounting}
+            cancelSignal={autoParseCancelTick}
             maxLength={500}
             placeholder="说一句记账：买水 260 日元…"
-            aria-label="语音或一句话记账输入框"
-            className="min-w-0 flex-1 bg-transparent text-[14px] font-medium text-[var(--ink-primary)] placeholder:text-[var(--ink-muted)] outline-none"
+            ariaLabel="语音或一句话记账输入框"
+            className="min-w-0 flex-1 resize-none bg-transparent py-1.5 text-[14px] font-medium leading-snug text-[var(--ink-primary)] placeholder:text-[var(--ink-muted)] outline-none"
           />
           <button
             type="button"
             onClick={() => {
+              setAutoParseCancelTick((n) => n + 1);
               setSheetError(null);
               setManualModal({
                 mode: 'create',
-                initialText: voiceText,
+                initialText: voiceInputRef.current?.value ?? voiceText,
                 clientRequestId: generateClientRequestId('exp'),
               });
             }}
-            className="pressable shrink-0 rounded-[14px] bg-[var(--bg-subtle)] px-2.5 py-2 text-[12px] font-bold text-[var(--ink-secondary)]"
+            className="pressable mb-0.5 shrink-0 rounded-[14px] bg-[var(--bg-subtle)] px-2.5 py-2 text-[12px] font-bold text-[var(--ink-secondary)]"
           >
             手记
           </button>
